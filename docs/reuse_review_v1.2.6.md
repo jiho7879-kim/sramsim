@@ -41,7 +41,7 @@ fingerprint는 렌더링된 include+deck 내용과 simulator 버전만 보고, �
 | 2 | Special Iread Fixed(nominal/center)를 Grand 첫 샘플로 대체 | special/margin −12, all −18 | Fixed만 | 없음 (G 코너 확인됨) |
 | 3 | 한 배치 안의 동일 fingerprint 잡 중복 제출 방지 | all −18 | Fixed (설정에 따라 MC) | 없음 |
 | 4 | 제출 중(SUBMITTED)인 동일 fingerprint 잡에 붙기 | 동시 실행 시 corner_spec −66(MC 42), full_temp −246(MC 168) | MC 포함 | 없음 |
-| 5 | 프로파일 간 baseline 모델 재사용 | 최대 모드별 −50% (all −501, MC 414) | MC 포함 | 사용 방식 |
+| 5 | ~~프로파일 간 baseline 모델 재사용~~ | **적용 안 함** (사용자 결정 2026-12-11) | - | - |
 | 6 | (reuse 외) Global MC 축소/유도 | all MC −156, corner_spec MC −132 | MC | 도메인 판단 |
 
 ### 1. Corner Spec: TR/SNMR Fixed → Grand 첫 샘플 (v1.2.5 규칙 확장)
@@ -73,6 +73,8 @@ fingerprint는 렌더링된 include+deck 내용과 simulator 버전만 보고, �
 - 제안: ReuseIndex가 SUBMITTED(+job_ids, fingerprint 일치) 런도 후보로 보고, 그 LSF job id를 추적한 뒤 완료 시 reuse로 연결.
 
 ### 5. 프로파일 간 baseline 모델 재사용
+
+> **적용 안 함** (2026-12-11 사용자 결정). 아래는 기록용입니다.
 
 - 쉽게 말해: 재사용은 같은 YAML(profile.id) 안에서만 찾습니다. 예를 들어 `nodeX_AvsB.yaml`로 A vs B를 돌린 뒤 `nodeX_AvsC.yaml`(profile.id 다름)로 A vs C를 돌리면, A 모델 결과는 이미 있는데도 A 쪽을 전부 다시 돌립니다. 같은 YAML에서 target만 B→C로 바꾸면 A는 재사용됩니다.
 - 재사용 인덱스는 `runs/<profile_id>/`만 스캔합니다. fingerprint는 내용 기반이라 다른 프로파일에 같은 baseline 런이 있어도 못 찾습니다.
@@ -106,5 +108,5 @@ W 파라미터는 TR 덱 Vt 측정식에서 실제로 쓰이므로 fingerprint�
 
 1. **3번(배치 내 중복 제출 방지)**: 결과 정의 변화 없음, 위험 낮음, 설정 확장 시 MC 중복까지 막아줌.
 2. **1·2번(Grand 첫 샘플 확장)**: G 코너 확인 완료, 바로 적용 가능. Corner Spec 잡 수 17% 감소.
-3. **5번**: 비교마다 profile을 새로 만드신다면 효과가 가장 큼. 사용 방식 답변 후 결정.
+3. ~~5번~~: 적용 안 함 (사용자 결정).
 4. 4번은 CLI 병렬 실행을 쓰실 때만, 6번은 도메인 판단 후.
