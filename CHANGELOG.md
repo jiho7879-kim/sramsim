@@ -1,3 +1,13 @@
+# SRAM Comparison v1.2.9 — Fewer redundant simulations
+
+- **Same-batch dedup:** jobs in one run with different run IDs but an identical rendered include+deck (same fingerprint) are submitted once. The leader is the job whose own run already holds or tracks the result, otherwise the first one; the others adopt its verified result after the LSF wait (`completed_via: same-batch-reuse`, reuse block in run_metadata). Bundled YAML: ALL submits 966 of 984 jobs (isb fixed_dependency = isb_summary at TT/25/125/150C). `matrix` preview shows `SAME_BATCH_DUPLICATE`. `--force` and `reuse.enabled: false` submit every job.
+- **Corner Spec:** no separate `tr` / `snmr_iread` fixed jobs. Device DC and leakage Fixed values and Iread Fixed come from the Grand MC first sample at the same corner/temperature (all 11 corners; G corners confirmed equal). corner_spec 792 → 660 jobs, corner_spec_full_temp 3168 → 2640.
+- **Iread summary fixed:** `iread_summary_nominal` / `iread_summary_center` fixed jobs are dropped when the same mode has a `snmr_iread` Grand job at the same model/cell/corner/temperature/VOP; the calculator emits `Iread_Fixed` (Summary) from that job's first sample. SSG/SFG center comes from `worst_margin_temp_low_v` Grand (ALL/Margin/Special); TT nominal from the dependency Grand (ALL/Margin). Special alone keeps the TT nominal fixed job. ALL 1002 → 984, Margin 690 → 672, Special 318 → 306.
+- KPI items, categories and report layouts are unchanged; affected records have `source_measure` ending in `@mc_first`.
+- `docs/mode_outputs.md` and `docs/reuse_review_v1.2.6.md` updated.
+
+---
+
 # SRAM Comparison v1.2.8 — Grouped result file names, reports only where jobs exist
 
 - Inside `results/<profile>/<mode>/`: `kpi_results.csv` stays at the top; `reports/` (dependency_temperature, dependency_vdd, special_points, kpi_summary, corner_spec_wide, corner_spec_long), `review/` (model_gap_ranking, trend_alerts), `diagnostics/` (run_plan, parse_index, precheck, parse_diagnostics). Mapping lives in `src/sram_comparison/output_layout.py`.
