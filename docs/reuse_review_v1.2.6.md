@@ -37,8 +37,8 @@ fingerprint는 렌더링된 include+deck 내용과 simulator 버전만 보고, �
 
 | # | 내용 | 절감 (잡 수) | 성격 | 확인 필요 |
 |---|---|---|---|---|
-| 1 | Corner Spec TR/SNMR Fixed를 Grand 첫 샘플로 대체 | corner_spec −132 (−17%), full_temp −528 (−17%) | Fixed만 | G 코너 |
-| 2 | Special Iread Fixed(nominal/center)를 Grand 첫 샘플로 대체 | special/margin −12, all −18 | Fixed만 | G 코너 |
+| 1 | Corner Spec TR/SNMR Fixed를 Grand 첫 샘플로 대체 | corner_spec −132 (−17%), full_temp −528 (−17%) | Fixed만 | 없음 (G 코너 확인됨) |
+| 2 | Special Iread Fixed(nominal/center)를 Grand 첫 샘플로 대체 | special/margin −12, all −18 | Fixed만 | 없음 (G 코너 확인됨) |
 | 3 | 한 배치 안의 동일 fingerprint 잡 중복 제출 방지 | all −18 | Fixed (설정에 따라 MC) | 없음 |
 | 4 | 제출 중(SUBMITTED)인 동일 fingerprint 잡에 붙기 | 동시 실행 시 corner_spec −66(MC 42), full_temp −246(MC 168) | MC 포함 | 없음 |
 | 5 | 프로파일 간 baseline 모델 재사용 | 최대 모드별 −50% (all −501, MC 414) | MC 포함 | 사용 방식 |
@@ -49,16 +49,12 @@ fingerprint는 렌더링된 include+deck 내용과 simulator 버전만 보고, �
 - 현재 `_generate_corner_spec_jobs`는 코너×온도마다 `tr fixed`, `snmr_iread fixed`를 **같은 조건의 Grand MC와 함께** 따로 만듭니다.
   v1.2.5의 "Grand 첫 샘플 = 무변동 = Fixed" 규칙이 dependency에만 적용되고 Corner Spec에는 빠져 있습니다.
 - 절감: corner_spec 792 → 660 (−132), corner_spec_full_temp 3168 → 2640 (−528). 모두 Fixed 잡입니다.
-- **확인 필요(G 코너)**: Fixed 덱은 FFG/SSG/FSG/SFG에서 `mc_global=1, local=0`(비MC), 그 외 코너는 `mc_global=0, local=1`로
-  스위치를 따로 매핑합니다. 비MC에서 이 스위치가 코너 값을 바꾸는 라이브러리라면 G 코너의 Grand 첫 샘플이 Fixed와 다를 수 있습니다.
-  v1.2.5는 TT만 대상이라 이 문제가 드러나지 않았습니다.
-  - G 코너도 같다면 −132 / −528, G 코너 제외 시 (7/11 코너) −84 / −336.
-  - 검증법: SSG 1개 조건에서 Fixed와 Grand 첫 샘플 값을 한 번 비교하면 됩니다.
+- **확인됨 (2026-12-11, 사용자)**: G 코너(FFG/SSG/FSG/SFG)도 Grand 첫 샘플이 Fixed와 같습니다. 따라서 11개 코너 전부 적용 가능합니다 (−132 / −528).
 
 ### 2. Special Iread Fixed → Grand 첫 샘플
 
 - `iread_summary_center` (SSG/SFG, −40°C, VOP×0.9, Fixed)는 `worst_margin_temp_low_v`의 SSG/SFG Grand(같은 −40°C, VOP×0.9)와 조건이 같습니다.
-  special/margin/all 모두 그 Grand 잡이 함께 생성되므로 Fixed 12개를 제거할 수 있습니다. (1번과 같은 G 코너 확인 필요)
+  special/margin/all 모두 그 Grand 잡이 함께 생성되므로 Fixed 12개를 제거할 수 있습니다. (G 코너도 첫 샘플 = Fixed 확인됨)
 - `iread_summary_nominal` (TT/25°C/VOP, Fixed)은 dependency SNMR Grand TT/25/VOP 첫 샘플로 대체 가능합니다.
   이 Grand 잡은 all/margin에만 있으므로 all에서만 −6입니다. (special 단독 실행에서는 Fixed 유지)
 
@@ -78,6 +74,7 @@ fingerprint는 렌더링된 include+deck 내용과 simulator 버전만 보고, �
 
 ### 5. 프로파일 간 baseline 모델 재사용
 
+- 쉽게 말해: 재사용은 같은 YAML(profile.id) 안에서만 찾습니다. 예를 들어 `nodeX_AvsB.yaml`로 A vs B를 돌린 뒤 `nodeX_AvsC.yaml`(profile.id 다름)로 A vs C를 돌리면, A 모델 결과는 이미 있는데도 A 쪽을 전부 다시 돌립니다. 같은 YAML에서 target만 B→C로 바꾸면 A는 재사용됩니다.
 - 재사용 인덱스는 `runs/<profile_id>/`만 스캔합니다. fingerprint는 내용 기반이라 다른 프로파일에 같은 baseline 런이 있어도 못 찾습니다.
 - A vs B 다음에 A vs C를 **다른 YAML / 다른 profile.id**로 돌리면 A(baseline) 쪽 절반을 전부 다시 돌립니다. 같은 profile.id에서 target만 바꾸면 이미 재사용됩니다.
 - 절감: 해당 시나리오에서 모드별 잡의 약 50% (all 기준 −501, 그중 MC 414).
@@ -108,6 +105,6 @@ W 파라미터는 TR 덱 Vt 측정식에서 실제로 쓰이므로 fingerprint�
 ## 추천 순서
 
 1. **3번(배치 내 중복 제출 방지)**: 결과 정의 변화 없음, 위험 낮음, 설정 확장 시 MC 중복까지 막아줌.
-2. **1·2번(Grand 첫 샘플 확장)**: SSG 1조건 비교로 G 코너만 확인되면 바로 적용 가능. Corner Spec 잡 수 17% 감소.
+2. **1·2번(Grand 첫 샘플 확장)**: G 코너 확인 완료, 바로 적용 가능. Corner Spec 잡 수 17% 감소.
 3. **5번**: 비교마다 profile을 새로 만드신다면 효과가 가장 큼. 사용 방식 답변 후 결정.
 4. 4번은 CLI 병렬 실행을 쓰실 때만, 6번은 도메인 판단 후.
