@@ -1,0 +1,76 @@
+# SRAM model comparison — process node profile
+# Duplicate this YAML for each node. Other settings have defaults in config.py.
+# REPLACE_* values are deliberately NOT runnable; replace with authorized PDK values.
+profile:
+  id: node_example
+  name: SRAM comparison - Node example
+
+simulator:
+  version: REPLACE_PRIMESIM_VERSION
+  mc_events: 10000
+  seed: 12345
+
+submission: {max_workers: 8}
+scheduler: {queue: pss_short}
+
+# The model keys are user-defined. Example: baseline: AA, target: BB,
+# and models: {AA: {...}, BB: {...}}.  They do not have to be model_A/model_B.
+# The .lib header may contain "* PDK Version: AAA_B-V0.0.0.1"; the engine
+# detects Node=AAA / Platform=B / Version=V0.0.0.1 automatically.
+comparison: {baseline: model_A, target: model_B}
+models:
+  model_A: {name: Model A, spice_lib: REPLACE_MODEL_A_LIB}
+  model_B: {name: Model B, spice_lib: REPLACE_MODEL_B_LIB}
+
+# W/L in nm, nfin is integer. Device models are node-specific.
+cells:
+  HD:
+    PU: {spice_model_1: REPLACE_PU1, spice_model_2: REPLACE_PU2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+    PG: {spice_model_1: REPLACE_PG1, spice_model_2: REPLACE_PG2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+    PD: {spice_model_1: REPLACE_PD1, spice_model_2: REPLACE_PD2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+  HC:
+    PU: {spice_model_1: REPLACE_PU1, spice_model_2: REPLACE_PU2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+    PG: {spice_model_1: REPLACE_PG1, spice_model_2: REPLACE_PG2, W: REPLACE_W, L: REPLACE_L, nfin: 2}
+    PD: {spice_model_1: REPLACE_PD1, spice_model_2: REPLACE_PD2, W: REPLACE_W, L: REPLACE_L, nfin: 2}
+  ULL:
+    PU: {spice_model_1: REPLACE_PU1, spice_model_2: REPLACE_PU2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+    PG: {spice_model_1: REPLACE_PG1, spice_model_2: REPLACE_PG2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+    PD: {spice_model_1: REPLACE_PD1, spice_model_2: REPLACE_PD2, W: REPLACE_W, L: REPLACE_L, nfin: 1}
+
+# TR extraction length correction shared by all cells in this node [nm].
+# Defaults: PU/PG/PD = 2 nm when this section is omitted (legacy YAML).
+tr:
+  deltal_nm: {PU: 2.0, PG: 2.0, PD: 2.0}
+
+# Operating points for NORMAL Temp/VOP dependency, used in ALL/Device/Margin.
+# Temperature dependency: simulation.temperature.points at vop.reference.
+# VOP dependency: simulation.vop.points at temperature.reference.
+# Low-V SNMR/BWRM temperature series also uses vop.reference *
+# simulation.margin_temperature.vdd_scale (default 0.9).
+# Special KPI voltages can be scaled from vop.reference; Corner Spec uses
+# separate corner_spec.vop and corner_spec.temperature values.
+simulation:
+  dependency_corners: [TT]
+  temperature: {reference: 25, points: [-40, 25, 125, 150]}  # VOP sweep at 25 C
+  vop: {reference: 0.75, points: [0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0, 1.1, 1.2]}  # Temp sweep at 0.75 V
+
+# Only explicitly customized special points; all other KPI defaults are automatic.
+special_kpi:
+  retention:
+    enabled: true
+    corner: TT
+    temperatures: [25, 125, 150]
+    vop: 0.52
+    cell_vop: {ULL: 0.50}
+    ffpg: {enabled: true, corner: FFPG, temperatures: [125, 150]}
+
+summary_kpi:
+  cv_i:
+    capacitance_ff: {HD: REPLACE_FF, HC: REPLACE_FF, ULL: REPLACE_FF}
+
+# Legacy profile cleaned PrimeSim artifacts. This section must remain explicit
+# because cleanup.patterns does not have a default in the v0.3 engine.
+cleanup:
+  enabled: true
+  completed_only: true
+  patterns: ["*.pvadir", ".pvadir", "*.elog", ".elog", "fp.log", "*.fp.log", "ic", "*.ic", "valog", "*.valog"]
