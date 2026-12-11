@@ -1694,10 +1694,7 @@ class MainWindow(QMainWindow):
 
     def _plot_source(self) -> str:
         scope = self.plot_scope.currentData() or 'all'
-        root = self._results_dir()
-        if scope != 'all':
-            root = root/'modes'/scope
-        return str(root/'kpi_results.csv')
+        return str(self._results_dir()/scope/'kpi_results.csv')
 
     def _load_plots(self, *_: Any) -> None:
         if self.profile_path is None or self._plot_busy:
@@ -1810,7 +1807,7 @@ class MainWindow(QMainWindow):
         sources=packet[1]['sources']
         if not sources:
             QMessageBox.information(self,'Existing results not found',
-              'No kpi_results.csv under results/<profile>/ or results/<profile>/modes/<scope>/.\n\n'
+              'No kpi_results.csv under results/<profile>/<mode>/ (or the legacy results/<profile>/ and results/<profile>/modes/<mode>/).\n\n'
               'For older run directories with only .md0/.mt0 results, choose '
               'Jobs & Execution → Parse + Report (without running PrimeSim) first.')
             return

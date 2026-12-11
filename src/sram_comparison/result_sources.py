@@ -9,15 +9,28 @@ MODES = frozenset({'all','device','margin','special','corner_spec','corner_spec_
 
 
 def scope_from_csv(csv_path: str | Path) -> str:
-    """Identify scope from canonical results/<profile>[/modes/<scope>]/kpi_results.csv."""
+    """Identify scope from a canonical kpi_results.csv path.
+
+    Current layout (v1.2.7+): results/<profile>/<mode>/kpi_results.csv.
+    Legacy layout, still readable: results/<profile>/kpi_results.csv (ALL) and
+    results/<profile>/modes/<mode>/kpi_results.csv.
+    """
     path = Path(csv_path)
     if path.name != 'kpi_results.csv':
         raise ValueError('Expected a file named kpi_results.csv')
     if path.parent.parent.name == 'modes' and path.parent.name in MODES - {'all'}:
         return path.parent.name
-    if path.parent.name in MODES - {'all'} and path.parent.parent.name != 'modes':
-        raise ValueError('KPI file is not in the canonical modes/<scope> directory')
+    if path.parent.name in MODES:
+        return path.parent.name
     return 'all'
+
+
+def kpi_candidates(profile_root: Path) -> list[tuple[Path, str]]:
+    """Current per-mode files first, then legacy locations."""
+    candidates = [(profile_root / mode / 'kpi_results.csv', mode) for mode in sorted(MODES)]
+    candidates.append((profile_root / 'kpi_results.csv', 'all'))
+    candidates.extend((profile_root / 'modes' / mode / 'kpi_results.csv', mode) for mode in sorted(MODES - {'all'}))
+    return candidates
 
 
 def discover_kpi_sources(workspace: str | Path, profile_id: str | None = None) -> list[dict[str, Any]]:
@@ -35,11 +48,7 @@ def discover_kpi_sources(workspace: str | Path, profile_id: str | None = None) -
                 or (profile_id is not None and (not profile_id or '/' in profile_id or '\\' in profile_id
                                                or profile_id in ('.','..')))):
             continue
-        candidates = [(root / 'kpi_results.csv', 'all')]
-        modes = root / 'modes'
-        for mode in sorted(MODES - {'all'}):
-            candidates.append((modes / mode / 'kpi_results.csv', mode))
-        for path, mode in candidates:
+        for path, mode in kpi_candidates(root):
             if not path.is_file():
                 continue
             try:

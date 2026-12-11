@@ -109,7 +109,8 @@ def find_reports(profile_path: str, workspace: str, resources: str) -> dict[str,
 
     cfg = load_config(profile_path, workspace_root=workspace, resource_root=resources)
     root = Path(workspace) / "results" / cfg["_profile_id"]
-    files = sorted(root.glob("*.csv")) + sorted(root.glob("modes/*/*.csv"))
+    files = sorted(root.glob("*/*.csv"))  # results/<profile>/<mode>/*.csv
+    files += sorted(root.glob("*.csv")) + sorted(root.glob("modes/*/*.csv"))  # legacy layout
     return {"root": str(root), "files": [(p.relative_to(root).as_posix(), str(p)) for p in files]}
 
 
@@ -390,9 +391,7 @@ def dashboard_snapshot(profile_path: str, workspace: str, resources: str,
     from sram_comparison.config import load_config
     from sram_comparison.dashboard import summarize_kpi_csv
     cfg=load_config(profile_path,workspace_root=workspace,resource_root=resources)
-    root=Path(workspace)/'results'/cfg['_profile_id']
-    if scope!='all':
-        root=root/'modes'/scope
+    root=Path(workspace)/'results'/cfg['_profile_id']/scope
     status=scan_job_status(profile_path,workspace,resources,scope,row_limit=0)
     kpi=summarize_kpi_csv(root/'kpi_results.csv',
           str(cfg['comparison']['baseline']),str(cfg['comparison'].get('target') or ''))
