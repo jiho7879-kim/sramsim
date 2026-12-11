@@ -56,22 +56,22 @@ class AllCollectionTests(unittest.TestCase):
             (rd/('out.'+ext)).write_text(table)
         records = report(self.cfg,scope='all')
         self.assertTrue(records)
-        for name in ('kpi_results.csv','temperature_report.csv','vdd_report.csv','special_report.csv','kpi_summary_report.csv','model_difference_ranking.csv','raw_results_index.csv'):
+        for name in ('kpi_results.csv','reports/dependency_temperature.csv','reports/dependency_vdd.csv','reports/special_points.csv','reports/kpi_summary.csv','review/model_gap_ranking.csv','diagnostics/parse_index.csv'):
             self.assertTrue(self.rows(name),name)
             self.assertNotIn(b'\r\n',(self.out/name).read_bytes(),name)
-        self.assertTrue(any(r['Item']=='Iread' and r['Category']=='Fixed' and r['25C'] for r in self.rows('temperature_report.csv')))
-        self.assertTrue(any(r['Item']=='Istby' and r['Category']=='Fixed' and r['0.75V'] for r in self.rows('vdd_report.csv')))
+        self.assertTrue(any(r['Item']=='Iread' and r['Category']=='Fixed' and r['25C'] for r in self.rows('reports/dependency_temperature.csv')))
+        self.assertTrue(any(r['Item']=='Istby' and r['Category']=='Fixed' and r['0.75V'] for r in self.rows('reports/dependency_vdd.csv')))
 
     def test_no_measurements_preserves_prior_reports(self):
         self.out.mkdir(parents=True)
-        originals = {'kpi_results.csv':b'item,value_si\nIread,1e-5\n', 'temperature_report.csv':b'Item,25C\nIread,10\n','kpi_summary_report.csv':b'KPI,Value\nIread,10\n'}
+        originals = {'kpi_results.csv':b'item,value_si\nIread,1e-5\n', 'reports/dependency_temperature.csv':b'Item,25C\nIread,10\n','reports/kpi_summary.csv':b'KPI,Value\nIread,10\n'}
         for name,content in originals.items():
-            (self.out/name).write_bytes(content)
+            (self.out/name).parent.mkdir(parents=True, exist_ok=True); (self.out/name).write_bytes(content)
         with self.assertRaisesRegex(RuntimeError,'No finite KPI'):
             report(self.cfg,scope='all')
         for name,content in originals.items():
             self.assertEqual((self.out/name).read_bytes(),content)
-        rows=self.rows('raw_results_index.csv')
+        rows=self.rows('diagnostics/parse_index.csv')
         self.assertTrue(rows)
         self.assertTrue(all(r['status']=='PARSE_ERROR' and r['run_dir_exists']=='False' and r['finite_kpi_count']=='0' for r in rows))
 
@@ -83,7 +83,7 @@ class AllCollectionTests(unittest.TestCase):
         (rd/'out.md0').write_text('unknown_measure temper alter#\n1 25 1\n')
         with self.assertRaisesRegex(RuntimeError,'No finite KPI'):
             collect(self.cfg,scope='all')
-        row=next(r for r in self.rows('raw_results_index.csv') if r['run_id']==job.run_id)
+        row=next(r for r in self.rows('diagnostics/parse_index.csv') if r['run_id']==job.run_id)
         self.assertEqual(row['status'],'PASS')
         self.assertEqual(row['kpi_status'],'NO_FINITE_KPI')
         self.assertIn('unknown_measure',row['parsed_measures'])

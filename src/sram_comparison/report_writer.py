@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .output_layout import output_path
+
 import math
 from collections import defaultdict
 from pathlib import Path
@@ -172,12 +174,14 @@ def _report_rows(records: list[KPIRecord], cfg: dict[str, Any], axis: str) -> tu
 
 def write_dependency_reports(
     out_dir: Path, records: list[KPIRecord], cfg: dict[str, Any],
-    *, archive_dir: Path | None = None,
+    *, archive_dir: Path | None = None, temperature: bool = True, vdd: bool = True,
 ) -> None:
-    fields, rows = _report_rows(records, cfg, "temp")
-    write_csv(out_dir / "temperature_report.csv", fields, rows, archive_dir=archive_dir)
-    fields, rows = _report_rows(records, cfg, "vop")
-    write_csv(out_dir / "vdd_report.csv", fields, rows, archive_dir=archive_dir)
+    if temperature:
+        fields, rows = _report_rows(records, cfg, "temp")
+        write_csv(output_path(out_dir, "temperature_report"), fields, rows, archive_dir=archive_dir)
+    if vdd:
+        fields, rows = _report_rows(records, cfg, "vop")
+        write_csv(output_path(out_dir, "vdd_report"), fields, rows, archive_dir=archive_dir)
 
 
 def write_special_report(
@@ -218,7 +222,7 @@ def write_special_report(
     fields = ["Cell", "Item", "Corner", "Temp(C)", "VOP(V)", "Unit", *PAIR_FIELDS, baseline_name]
     if comparison_mode:
         fields.extend([target_name, "Gap Type", "Model Gap"])
-    write_csv(out_dir / "special_report.csv", fields, rows, archive_dir=archive_dir)
+    write_csv(output_path(out_dir, "special_report"), fields, rows, archive_dir=archive_dir)
 
 
 def _lookup(
@@ -346,7 +350,7 @@ def write_kpi_summary_report(
     fields = ["Cell", "KPI", "Condition", "Unit", *PAIR_FIELDS, baseline_name]
     if comparison_mode:
         fields.extend([target_name, "Gap Type", "Model Gap"])
-    write_csv(out_dir / "kpi_summary_report.csv", fields, rows, archive_dir=archive_dir)
+    write_csv(output_path(out_dir, "kpi_summary_report"), fields, rows, archive_dir=archive_dir)
 
 
 CORNER_SPEC_CATEGORIES = corner_spec_categories()
@@ -445,7 +449,7 @@ def write_corner_spec_reports(
                                 rows.append(row)
 
     fields = ["Cell", "Category", "Item", "Device", "Statistic", "Temp(C)", "VOP(V)", "Unit", "Row Type", "Source Status", *PAIR_FIELDS, *corners]
-    write_csv(out_dir / "corner_spec_report.csv", fields, rows, archive_dir=archive_dir)
+    write_csv(output_path(out_dir, "corner_spec_report"), fields, rows, archive_dir=archive_dir)
 
     # Long-format parsed data for filtering/plotting. Pending schema-only items remain
     # represented in the wide report above.
@@ -458,6 +462,6 @@ def write_corner_spec_reports(
             "Unit": display_scale(r.item)[1], "Source Measure": r.source_measure,
             **model_columns(cfg, r.model_key),
         })
-    write_csv(out_dir / "corner_spec_long.csv",
+    write_csv(output_path(out_dir, "corner_spec_long"),
               ["Cell", "Category", "Item", "Device", "Statistic", "Temp(C)", "VOP(V)", "Corner", "Model", "Value", "Unit", "Source Measure", *MODEL_FIELDS],
               long_rows, archive_dir=archive_dir)

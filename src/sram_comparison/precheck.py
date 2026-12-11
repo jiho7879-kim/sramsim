@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .output_layout import output_path
+
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -135,7 +137,7 @@ def run_precheck(
         add("Monte Carlo", label, "PASS", detail)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    csv_path = output_dir / "precheck_report.csv"
+    csv_path = output_path(output_dir, "precheck_report")
     write_csv(csv_path, ["Section", "Check", "Status", "Detail"], rows, archive_dir=archive_dir)
 
     counts = Counter(r["Status"] for r in rows)

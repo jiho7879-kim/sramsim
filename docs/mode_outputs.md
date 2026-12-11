@@ -1,6 +1,6 @@
-# sramsim 모드별 생성물 정리 (v1.2.7)
+# sramsim 모드별 생성물 정리 (v1.2.8)
 
-2026-12-11 갱신 (v1.2.7) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
+2026-12-11 갱신 (v1.2.8) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
 
 ## 기준
 
@@ -61,25 +61,28 @@ v1.2.5부터 tr과 snmr\_iread의 fixed dependency 값은 별도 job 없이 **gr
 
 v1.2.7부터 모든 모드가 `results/<profile>/<mode>/`에 씁니다(all도 `results/<profile>/all/`). 이전 버전은 all만 `results/<profile>/`에, 나머지는 `results/<profile>/modes/<mode>/`에 썼습니다. 예전 위치의 kpi\_results.csv는 옮기지 않고, History import에서 계속 읽을 수 있습니다. 보관본은 `results/<profile>/<mode>/_archive/<시각>/`에 쌓입니다. 리포트 종류는 corner\_spec 계열인지 아닌지로만 갈립니다(`pipeline.report`).
 
-| 파일 | 만드는 단계 | all / device / margin / special | corner\_spec / full\_temp |
-| --- | --- | --- | --- |
-| run\_plan.csv | plan | ● | ● |
-| raw\_results\_index.csv | collect | ● | ● |
-| kpi\_results.csv | collect | ● | ● |
-| temperature\_report.csv | report | ● |  |
-| vdd\_report.csv | report | ● |  |
-| special\_report.csv | report | ● |  |
-| kpi\_summary\_report.csv | report | ● |  |
-| corner\_spec\_report.csv (wide) | report |  | ● |
-| corner\_spec\_long.csv | report |  | ● |
-| model\_difference\_ranking.csv | report (review) | ● | ● |
-| dependency\_trend\_alerts.csv | report (review) | ● | ● |
-| precheck\_report.csv | precheck 명령 시 | ● | ● |
-| parse\_diagnostics.csv | diagnose-parse 명령 시 | ● | ● |
+v1.2.8부터 모드 폴더 안을 용도별로 나눕니다. 리포트는 그 모드에 해당 job이 있을 때만 만듭니다(● = 생성).
 
-- device 모드도 special\_report와 kpi\_summary\_report를 씁니다. 해당 job이 없으므로 행은 비거나 템플릿 행만 남습니다. special 모드의 temperature/vdd 리포트도 마찬가지입니다.
-- temperature\_report.csv에는 dependency 행 외에 저전압(0.675V) SNMR/BWRM 행이 TT와 SFG(worst) 코너별로 따로 들어갑니다.
-- `analysis_reports.py`의 model\_difference\_rank\_report.csv와 dependency\_anomaly\_report.csv는 어디서도 호출되지 않는 죽은 코드입니다. 실제 출력은 review\_reports.py의 두 파일입니다.
+| 파일 (`results/<profile>/<mode>/` 기준) | 이전 이름 | all | device | margin | special | corner\_spec(·full\_temp) |
+| --- | --- | --- | --- | --- | --- | --- |
+| kpi\_results.csv | (같음) | ● | ● | ● | ● | ● |
+| reports/dependency\_temperature.csv | temperature\_report.csv | ● | ● | ● | ● (저전압 행) |  |
+| reports/dependency\_vdd.csv | vdd\_report.csv | ● | ● | ● |  |  |
+| reports/special\_points.csv | special\_report.csv | ● |  | ● | ● |  |
+| reports/kpi\_summary.csv | kpi\_summary\_report.csv | ● |  | ● | ● |  |
+| reports/corner\_spec\_wide.csv | corner\_spec\_report.csv |  |  |  |  | ● |
+| reports/corner\_spec\_long.csv | corner\_spec\_long.csv |  |  |  |  | ● |
+| review/model\_gap\_ranking.csv | model\_difference\_ranking.csv | ● | ● | ● | ● | ● |
+| review/trend\_alerts.csv | dependency\_trend\_alerts.csv | ● | ● | ● | ● | ● |
+| diagnostics/run\_plan.csv | run\_plan.csv | ● | ● | ● | ● | ● |
+| diagnostics/parse\_index.csv | raw\_results\_index.csv | ● | ● | ● | ● | ● |
+| diagnostics/precheck.csv | precheck\_report.csv | precheck 시 | precheck 시 | precheck 시 | precheck 시 | precheck 시 |
+| diagnostics/parse\_diagnostics.csv | parse\_diagnostics.csv | diagnose-parse 시 | diagnose-parse 시 | diagnose-parse 시 | diagnose-parse 시 | diagnose-parse 시 |
+
+- temperature/vdd 리포트는 dependency job이 두 개 이상의 온도(또는 VOP) 점에 있을 때만 만듭니다. special은 TR이 25C/0.75V 한 점뿐이라 vdd 리포트가 없고, temperature 리포트에는 저전압 SNMR/BWRM 행만 들어갑니다.
+- temperature 리포트에는 dependency 행 외에 저전압(0.675V) SNMR/BWRM 행이 TT와 worst 코너별로 따로 들어갑니다.
+- 이전 버전이 만든 파일은 옮기거나 지우지 않습니다.
+- `analysis_reports.py`의 model\_difference\_rank\_report.csv와 dependency\_anomaly\_report.csv는 호출되지 않는 죽은 코드입니다.
 
 ## Job별로 나오는 KPI와 발견 사항
 

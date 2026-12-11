@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .calculator import add_derived_special, calculate_run_kpis, expected_measures_for_job
 from .deck_builder import build_all
 from .job_generator import generate_jobs, normalize_job_scope
+from .output_layout import output_path
 from .models import KPIRecord, ParsedRun
 from .parser import (PARSER_CACHE_VERSION, parse_run, parse_source_signature, write_run_raw)
 from .report_writer import (write_dependency_reports, write_kpi_csv, write_special_report,
@@ -74,7 +75,7 @@ def plan(cfg: dict[str, Any], scope: str | None = None) -> list:
               "temp", "vop", "mc_enabled", "mc_events", "seed", "spice_lib",
               "pdk_node", "pdk_platform", "pdk_version", "pdk_full_version", "pdk_status"]
     write_csv(
-        results_root(cfg, scope) / "run_plan.csv",
+        output_path(results_root(cfg, scope), "run_plan"),
         fields,
         (j.to_dict() for j in jobs),
         archive_dir=report_archive_dir(cfg, scope),
@@ -252,7 +253,7 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
             setattr(record, field, value)
     results = results_root(cfg, scope)
     write_csv(
-        results / "raw_results_index.csv",
+        output_path(results, "raw_results_index"),
         ["run_id", "status", "error", "raw_file", "source_files", "parse_mode",
          "cache_status", "summary_measure_count", "reused_from", "model_key",
          "pdk_node", "pdk_platform", "pdk_version", "pdk_full_version", "pdk_status",
@@ -292,6 +293,39 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
     return kpis
 
 
+_DEPENDENCY_PURPOSES = {"dependency", "fixed_dependency", "mismatch_tt"}
+_LOW_V_PURPOSES = {"margin_temp_low_v", "worst_margin_temp_low_v"}
+_SPECIAL_PURPOSES = {"retention_special", "isb_summary", "iread_summary_center",
+                     "iread_summary_sigma", "margin_temp_low_v"}
+_SUMMARY_PURPOSES = {"iread_summary_nominal", "iread_summary_center", "iread_summary_sigma", "isb_summary"}
+
+
+def reports_for_jobs(jobs: list, cfg: dict[str, Any]) -> set[str]:
+    """Reports that have source jobs in this mode; others are not written.
+
+    temperature/vdd need dependency jobs at more than one temperature/VOP
+    (low-V temperature jobs also feed the temperature report).
+    """
+    wanted: set[str] = set()
+    purposes = {j.purpose for j in jobs}
+    if "corner_spec" in purposes:
+        wanted.add("corner_spec")
+    dep = [j for j in jobs if j.purpose in _DEPENDENCY_PURPOSES]
+    tref = float(cfg["simulation"]["temperature"]["reference"])
+    vref = float(cfg["simulation"]["vop"]["reference"])
+    temps = {j.temp for j in dep if abs(j.vop - vref) < 1e-12}
+    vops = {j.vop for j in dep if abs(j.temp - tref) < 1e-12}
+    if len(temps) > 1 or purposes & _LOW_V_PURPOSES:
+        wanted.add("temperature")
+    if len(vops) > 1:
+        wanted.add("vdd")
+    if purposes & _SPECIAL_PURPOSES:
+        wanted.add("special")
+    if purposes & _SUMMARY_PURPOSES:
+        wanted.add("kpi_summary")
+    return wanted
+
+
 def report(cfg: dict[str, Any], kpis: list[KPIRecord] | None = None, scope: str | None = None) -> list[KPIRecord]:
     scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
     if kpis is None:
@@ -300,11 +334,15 @@ def report(cfg: dict[str, Any], kpis: list[KPIRecord] | None = None, scope: str 
         raise RuntimeError(f"No finite KPI records for scope '{scope}'; existing report CSVs were preserved.")
     results = results_root(cfg, scope)
     archive = report_archive_dir(cfg, scope)
-    if scope in {"corner_spec", "corner_spec_full_temp"}:
+    wanted = reports_for_jobs(generate_jobs(cfg, scope=scope), cfg)
+    if "corner_spec" in wanted:
         write_corner_spec_reports(results, kpis, cfg, full_temp=(scope == "corner_spec_full_temp"), archive_dir=archive)
-    else:
-        write_dependency_reports(results, kpis, cfg, archive_dir=archive)
+    if "temperature" in wanted or "vdd" in wanted:
+        write_dependency_reports(results, kpis, cfg, archive_dir=archive,
+                                 temperature="temperature" in wanted, vdd="vdd" in wanted)
+    if "special" in wanted:
         write_special_report(results, kpis, cfg, archive_dir=archive)
+    if "kpi_summary" in wanted:
         write_kpi_summary_report(results, kpis, cfg, archive_dir=archive)
     write_review_reports(results, kpis, cfg, archive_dir=archive)
     cleanup_existing_completed_runs(cfg, runs_root(cfg))
@@ -370,7 +408,7 @@ def diagnose_parse(cfg: dict[str, Any], scope: str | None = None) -> Path:
             "pdk_platform": job.pdk_platform, "pdk_version": job.pdk_version,
             "pdk_full_version": job.pdk_full_version, "pdk_status": job.pdk_status,
         })
-    out = results_root(cfg, scope) / "parse_diagnostics.csv"
+    out = output_path(results_root(cfg, scope), "parse_diagnostics")
     fields = [
         "run_id", "deck", "purpose", "corner", "variation", "temp", "vop",
         "parse_status", "source_files", "parsed_measure_count", "parsed_measures",

@@ -26,8 +26,8 @@ class ResultsLayoutTests(unittest.TestCase):
             self.assertEqual(results_root(self.cfg, scope), self.base / scope)
             self.assertEqual(report_archive_dir(self.cfg, scope).parent, self.base / scope / '_archive')
         plan(self.cfg, scope='all')
-        self.assertTrue((self.base / 'all' / 'run_plan.csv').is_file())
-        self.assertFalse((self.base / 'run_plan.csv').exists())
+        self.assertTrue((self.base / 'all' / 'diagnostics/run_plan.csv').is_file())
+        self.assertFalse((self.base / 'diagnostics/run_plan.csv').exists())
 
     def test_scope_from_new_and_legacy_paths(self):
         for scope in JOB_SCOPES:

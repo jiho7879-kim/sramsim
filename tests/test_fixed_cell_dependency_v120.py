@@ -88,7 +88,7 @@ class FixedCellDependencyTests(unittest.TestCase):
         self.assertEqual(len([r for r in kpis if r.purpose=='fixed_dependency']),40)
         out=results_root(self.cfg,'margin')
         write_dependency_reports(out,kpis,self.cfg)
-        for name,axis in [('temperature_report.csv','25C'),('vdd_report.csv','0.75V')]:
+        for name,axis in [('reports/dependency_temperature.csv','25C'),('reports/dependency_vdd.csv','0.75V')]:
             with (out/name).open(encoding='utf-8-sig') as f:
                 rows=list(csv.DictReader(f))
             for item,unit,expected in [('Iread','uA',25),('Istby','pA',7.5)]:
@@ -116,7 +116,7 @@ class FixedCellDependencyTests(unittest.TestCase):
             recs.extend(calculate_run_kpis(ParsedRun(j,measures,{},[]),self.cfg))
         write_dependency_reports(self.work,recs,self.cfg)
         write_corner_spec_reports(self.work,recs,self.cfg)
-        for name,axis in [('temperature_report.csv','25C'),('vdd_report.csv','0.75V'),('corner_spec_report.csv','TT')]:
+        for name,axis in [('reports/dependency_temperature.csv','25C'),('reports/dependency_vdd.csv','0.75V'),('reports/corner_spec_wide.csv','TT')]:
             with (self.work/name).open(encoding='utf-8-sig') as f:
                 rows=list(csv.DictReader(f))
             for item in TR_LEAKAGE_MEASURES:
@@ -127,7 +127,7 @@ class FixedCellDependencyTests(unittest.TestCase):
         j=next(j for j in generate_jobs(self.cfg,'special') if j.deck=='isb' and j.corner=='FFPG' and j.temp==125 and abs(j.vop-.825)<1e-12)
         recs=calculate_run_kpis(ParsedRun(j,{'isb':[2e-12]}, {}, []),self.cfg)
         write_special_report(self.work,recs,self.cfg)
-        with (self.work/'special_report.csv').open(encoding='utf-8-sig') as f:
+        with (self.work/'reports/special_points.csv').open(encoding='utf-8-sig') as f:
             r=next(r for r in csv.DictReader(f) if r['Item']=='Leakage_Worst')
         self.assertEqual(r['Unit'],'pA')
 

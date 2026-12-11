@@ -7,6 +7,8 @@ specification/failure verdict. They never assume a particular physical trend.
 
 from __future__ import annotations
 
+from .output_layout import output_path
+
 import math
 import statistics
 from collections import defaultdict
@@ -61,7 +63,7 @@ def write_model_difference_ranking(
     target = target_model_key(cfg)
     baseline = cfg["comparison"]["baseline"]
     if not target:
-        write_csv(out_dir / "model_difference_ranking.csv", RANKING_COLUMNS, [], archive_dir=archive_dir)
+        write_csv(output_path(out_dir, "model_difference_ranking"), RANKING_COLUMNS, [], archive_dir=archive_dir)
         return
 
     pairs: dict[tuple, dict[str, KPIRecord]] = defaultdict(dict)
@@ -124,7 +126,7 @@ def write_model_difference_ranking(
                              r["Cell"], r["Item"], r["Corner"], r["Temp(C)"], r["VOP(V)"]))
     for i, row in enumerate(rows, start=1):
         row["Rank"] = i if row["_score"] is not None else ""
-    write_csv(out_dir / "model_difference_ranking.csv", RANKING_COLUMNS, rows, archive_dir=archive_dir)
+    write_csv(output_path(out_dir, "model_difference_ranking"), RANKING_COLUMNS, rows, archive_dir=archive_dir)
 
 
 def _current_like(item: str) -> bool:
@@ -262,7 +264,7 @@ def write_dependency_trend_alerts(
                     **model_columns(cfg, model_key),
                 })
     rows.sort(key=lambda r: (-float(r["Severity"] or 0), r["Cell"], r["Item"], r["Axis"], r["X Start"]))
-    write_csv(out_dir / "dependency_trend_alerts.csv", TREND_COLUMNS, rows, archive_dir=archive_dir)
+    write_csv(output_path(out_dir, "dependency_trend_alerts"), TREND_COLUMNS, rows, archive_dir=archive_dir)
 
 
 def write_review_reports(

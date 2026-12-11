@@ -1,3 +1,12 @@
+# SRAM Comparison v1.2.8 — Grouped result file names, reports only where jobs exist
+
+- Inside `results/<profile>/<mode>/`: `kpi_results.csv` stays at the top; `reports/` (dependency_temperature, dependency_vdd, special_points, kpi_summary, corner_spec_wide, corner_spec_long), `review/` (model_gap_ranking, trend_alerts), `diagnostics/` (run_plan, parse_index, precheck, parse_diagnostics). Mapping lives in `src/sram_comparison/output_layout.py`.
+- A report is written only when the mode has jobs that feed it: temperature/vdd need dependency jobs at more than one temperature/VOP (low-V jobs also feed temperature); special_points needs retention/isb/Iread summary/low-V jobs; kpi_summary needs Iread/Isb summary jobs; corner spec tables only in corner spec modes. Device now writes no special/summary report; Special writes no vdd report.
+- GUI Reports tab lists the grouped files. `runs/<profile>/` is unchanged and still shared by all modes (cross-mode reuse).
+- Files written by earlier versions are not moved or deleted.
+
+---
+
 # SRAM Comparison v1.2.7 — Unified results layout
 
 - Every mode, including ALL, now writes to `results/<profile>/<mode>/` (e.g. `results/node/all/`, `results/node/margin/`). The `modes/` level and the ALL special case are gone. Archives go to `results/<profile>/<mode>/_archive/<timestamp>/`.
