@@ -111,7 +111,9 @@ class FixedCellDependencyTests(unittest.TestCase):
             self.assertEqual(display_scale(item),(1e6,'uA'))
         recs=[]
         for scope in ['device','corner_spec']:
-            j=next(j for j in generate_jobs(self.cfg,scope) if j.deck=='tr' and not j.mc_enabled and j.model_key=='model_A' and j.corner=='TT' and j.temp==25 and j.vop==.75)
+            # Corner Spec fixed TR comes from the Grand first sample (v1.2.9).
+            fixed=(lambda j: not j.mc_enabled) if scope=='device' else (lambda j: j.variation=='grand')
+            j=next(j for j in generate_jobs(self.cfg,scope) if j.deck=='tr' and fixed(j) and j.model_key=='model_A' and j.corner=='TT' and j.temp==25 and j.vop==.75)
             measures={m:[2e-12] for devices in TR_LEAKAGE_MEASURES.values() for m in devices.values()}
             recs.extend(calculate_run_kpis(ParsedRun(j,measures,{},[]),self.cfg))
         write_dependency_reports(self.work,recs,self.cfg)

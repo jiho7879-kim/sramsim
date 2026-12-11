@@ -38,7 +38,21 @@ def estimate_matrix(jobs: Sequence[Job], runs_root: Path, *, reuse: bool = True)
         else:
             state = 'NEEDS_BUILD_CHECK'
         states[job.run_id] = state
-        counts[state] += 1
+    # Same-batch dedup (runner.run_all): only one of several pending jobs with an
+    # identical rendered input is submitted; the rest adopt its result.
+    seen_pending: set[str] = set()
+    for job in jobs:
+        if states[job.run_id] != 'SUBMIT_AFTER_BUILD':
+            continue
+        intended = current_fingerprint(runs_root / job.run_id)
+        if intended is None or not reuse:
+            continue
+        if intended['fingerprint'] in seen_pending:
+            states[job.run_id] = 'SAME_BATCH_DUPLICATE'
+        else:
+            seen_pending.add(intended['fingerprint'])
+    for job in jobs:
+        counts[states[job.run_id]] += 1
     pending = sum(n for state,n in counts.items() if state in ('SUBMIT_AFTER_BUILD', 'NEEDS_BUILD_CHECK'))
     mc_pending = sum(j.mc_events for j in jobs if j.mc_enabled
                      and states[j.run_id] in ('SUBMIT_AFTER_BUILD','NEEDS_BUILD_CHECK'))

@@ -129,6 +129,17 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                             unit = item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vtmm") else "ratio")
                             out.append(_record(parsed, item, dev, CATEGORY_MISMATCH, "Grand 1sigma",
                                                run_sigma(parsed, meas, ddof), unit, meas))
+                    # Fixed device DC / leakage from the Grand MC first sample (no variation);
+                    # Corner Spec has no separate fixed TR job.
+                    for item, devices in TR_MAP.items():
+                        for dev, meas in devices.items():
+                            out.append(_record(parsed, item, dev, CATEGORY_DEVICE_DC, "Fixed", run_nominal(parsed, meas),
+                                               (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")),
+                                               f"{meas}@mc_first"))
+                    for item, devices in TR_FIXED_EXTRA_MAP.items():
+                        for dev, meas in devices.items():
+                            out.append(_record(parsed, item, dev, CATEGORY_LEAKAGE, "Fixed", run_nominal(parsed, meas), "A",
+                                               f"{meas}@mc_first"))
         elif j.purpose == "fixed_dependency" or not j.mc_enabled:
             # Fixed-corner absolute-value dependency. Preserve raw sign here;
             # report conventions (e.g. PU Vt magnitude) are applied downstream.
@@ -174,6 +185,9 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                 out.append(_record(parsed, "Iread", "CELL", CATEGORY_CELL_CURRENT_VARIATION, stat,
                                    abs(run_sigma(parsed, meas, ddof)), "A", meas))
                 if j.variation == "grand":
+                    # Fixed Iread from the Grand MC first sample; no separate fixed job.
+                    out.append(_record(parsed, "Iread", "CELL", CATEGORY_CELL_CURRENT, "Fixed",
+                                       abs(run_nominal(parsed, meas)), "A", f"{meas}@mc_first"))
                     snmr = CELL_MEASURES["SNMR"]
                     out.append(_record(parsed, "SNMR", "CELL", CATEGORY_MARGIN, "Grand Mean",
                                        run_mean(parsed, snmr), "V", snmr))
@@ -210,6 +224,14 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
             elif j.variation == "local":
                 out.append(_record(parsed, "SNMR", "CELL", "Local", "sigma",
                                    run_sigma(parsed, meas2, ddof), "V", meas2))
+            # Summary fixed Iread (TT nominal, SSG/SFG center) from the Grand MC first
+            # sample at the same condition; the fixed summary job is then not generated.
+            if j.variation == "grand" and j.mc_enabled:
+                from .job_generator import iread_summary_fixed_purposes_at
+                for summary_purpose in iread_summary_fixed_purposes_at(cfg, j):
+                    out.append(_record(parsed, "Iread_Fixed", "CELL", "Summary", "fixed",
+                                       abs(run_nominal(parsed, meas)), "A", f"{meas}@mc_first",
+                                       purpose=summary_purpose))
             # Fixed Iread dependency from the Grand MC first sample (no variation).
             if j.purpose == "dependency" and j.variation == "grand" and _fixed_from_grand(cfg, "snmr_iread"):
                 out.append(_record(parsed, "Iread", "CELL", "Fixed", "fixed",
@@ -281,6 +303,9 @@ def expected_measures_for_job(job) -> list[str]:
             names.extend(m for devices in TR_FIXED_EXTRA_MAP.values() for m in devices.values())
         elif (job.purpose == "corner_spec" and job.variation == "grand") or (job.corner == "TT" and job.variation == "grand"):
             names.extend(m for devices in MISMATCH_MAP.values() for m in devices.values())
+        if job.purpose == "corner_spec" and job.variation == "grand":
+            # Fixed leakage values come from the Grand first sample.
+            names.extend(m for devices in TR_FIXED_EXTRA_MAP.values() for m in devices.values())
         if job.purpose == "dependency" and job.variation == "grand":
             # Grand also supplies fixed leakage values through its first MC sample.
             names.extend(m for devices in TR_FIXED_EXTRA_MAP.values() for m in devices.values())

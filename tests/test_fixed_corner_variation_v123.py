@@ -29,10 +29,10 @@ class FixedCornerVariationTests(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def _job(self, jobs, *, corner, variation=None, mc_enabled=None):
+    def _job(self, jobs, *, corner, variation=None, mc_enabled=None, deck="tr"):
         return next(
             job for job in jobs
-            if job.deck == "tr"
+            if job.deck == deck
             and job.corner == corner
             and (variation is None or job.variation == variation)
             and (mc_enabled is None or job.mc_enabled is mc_enabled)
@@ -47,7 +47,7 @@ class FixedCornerVariationTests(unittest.TestCase):
     def test_fixed_functional_corners_use_local_switches(self):
         for corner in ("TT", "FF", "SS", "FS", "SF", "FFPG", "SSPG"):
             with self.subTest(corner=corner):
-                job = self._job(self.corner_jobs, corner=corner, variation="fixed", mc_enabled=False)
+                job = self._job(self.corner_jobs, corner=corner, variation="fixed", mc_enabled=False, deck="isb")
                 values, line = self._rendered_switch_line(job)
                 self.assertEqual((values["GLOBAL"], values["LOCAL_RDF"], values["LOCAL_GEO"]), (0, 1, 1))
                 self.assertEqual(line, ".param mc_global=0 fet_dop_mm=1 fet_geo_mm=1")
@@ -56,7 +56,7 @@ class FixedCornerVariationTests(unittest.TestCase):
     def test_fixed_global_corners_use_global_switch(self):
         for corner in sorted(GLOBAL_FIXED_CORNERS):
             with self.subTest(corner=corner):
-                job = self._job(self.corner_jobs, corner=corner, variation="fixed", mc_enabled=False)
+                job = self._job(self.corner_jobs, corner=corner, variation="fixed", mc_enabled=False, deck="isb")
                 values, line = self._rendered_switch_line(job)
                 self.assertEqual((values["GLOBAL"], values["LOCAL_RDF"], values["LOCAL_GEO"]), (1, 0, 0))
                 self.assertEqual(line, ".param mc_global=1 fet_dop_mm=0 fet_geo_mm=0")

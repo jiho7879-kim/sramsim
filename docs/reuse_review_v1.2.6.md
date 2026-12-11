@@ -1,6 +1,6 @@
 # Reuse / 중복 시뮬레이션 추가 절감 검토 (v1.2.6 기준)
 
-> 검토 전용 문서입니다. 코드는 바꾸지 않았습니다. 항목별로 "고쳐"를 주시면 반영합니다.
+> 진행 상태 (2026-12-11): **1·2·3번 v1.2.9에 적용**, 5번 적용 안 함, 4·6번 보류. 적용 후 잡 수는 `docs/mode_outputs.md` 참고.
 
 ## 측정 방법
 
@@ -37,9 +37,9 @@ fingerprint는 렌더링된 include+deck 내용과 simulator 버전만 보고, �
 
 | # | 내용 | 절감 (잡 수) | 성격 | 확인 필요 |
 |---|---|---|---|---|
-| 1 | Corner Spec TR/SNMR Fixed를 Grand 첫 샘플로 대체 | corner_spec −132 (−17%), full_temp −528 (−17%) | Fixed만 | 없음 (G 코너 확인됨) |
-| 2 | Special Iread Fixed(nominal/center)를 Grand 첫 샘플로 대체 | special/margin −12, all −18 | Fixed만 | 없음 (G 코너 확인됨) |
-| 3 | 한 배치 안의 동일 fingerprint 잡 중복 제출 방지 | all −18 | Fixed (설정에 따라 MC) | 없음 |
+| 1 | ✅ v1.2.9 적용 · Corner Spec TR/SNMR Fixed를 Grand 첫 샘플로 대체 | corner_spec −132 (−17%), full_temp −528 (−17%) | Fixed만 | 없음 (G 코너 확인됨) |
+| 2 | ✅ v1.2.9 적용 · Special Iread Fixed(nominal/center)를 Grand 첫 샘플로 대체 | special/margin −12, all −18 | Fixed만 | 없음 (G 코너 확인됨) |
+| 3 | ✅ v1.2.9 적용 · 한 배치 안의 동일 fingerprint 잡 중복 제출 방지 | all −18 | Fixed (설정에 따라 MC) | 없음 |
 | 4 | 제출 중(SUBMITTED)인 동일 fingerprint 잡에 붙기 | 동시 실행 시 corner_spec −66(MC 42), full_temp −246(MC 168) | MC 포함 | 없음 |
 | 5 | ~~프로파일 간 baseline 모델 재사용~~ | **적용 안 함** (사용자 결정 2026-12-11) | - | - |
 | 6 | (reuse 외) Global MC 축소/유도 | all MC −156, corner_spec MC −132 | MC | 도메인 판단 |

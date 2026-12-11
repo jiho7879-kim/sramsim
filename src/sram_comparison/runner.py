@@ -14,7 +14,7 @@ from typing import Any
 from .models import Job
 from .reuse import (
     ReuseIndex, clear_reuse, completed_run_matches, current_fingerprint,
-    record_reuse, reuse_enabled,
+    record_reuse, reuse_enabled, verify_source_run,
 )
 from .utils import write_json
 
@@ -421,7 +421,7 @@ def run_all(cfg: dict[str, Any], jobs: list[Job], runs_root: Path, force: bool =
         write_json(run_dir / "run_status.json", result)
         return result
 
-    to_submit: list[Job] = []
+    candidates: list[Job] = []
     reused_count = 0
     for job in jobs:
         reused_result = try_fingerprint_reuse(job)
@@ -434,7 +434,13 @@ def run_all(cfg: dict[str, Any], jobs: list[Job], runs_root: Path, force: bool =
                 flush=True,
             )
         else:
-            to_submit.append(job)
+            candidates.append(job)
+
+    # Same-batch dedup: jobs with different run IDs (e.g. different purposes) but
+    # an identical effective simulation input are submitted once. The leader is
+    # the job whose own run already holds/tracks those results, otherwise the
+    # first one; followers adopt the leader's verified result after the wait.
+    to_submit, followers = _group_same_fingerprint(cfg, candidates, runs_root, force)
 
     def submit_one(job: Job) -> tuple[Job, dict[str, Any]]:
         run_dir = runs_root / job.run_id
@@ -442,7 +448,7 @@ def run_all(cfg: dict[str, Any], jobs: list[Job], runs_root: Path, force: bool =
 
     print(
         f"[submit] {len(to_submit)} job(s) to submit, {reused_count} reused, "
-        f"max_workers={max_workers}",
+        f"{len(followers)} same-batch duplicate(s), max_workers={max_workers}",
         flush=True,
     )
     with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="primesim-submit") as pool:
@@ -476,8 +482,102 @@ def run_all(cfg: dict[str, Any], jobs: list[Job], runs_root: Path, force: bool =
             if result.get("state") == "SUBMITTED":
                 tracked.update(str(j) for j in result.get("job_ids", []))
 
-    results = [results_by_run[j.run_id] for j in jobs]
     wait_for_lsf_jobs(cfg, tracked)
-    _finalize_after_wait(runs_root, results)
-    cleanup_completed_runs(cfg, runs_root, results)
+    _finalize_after_wait(runs_root, [results_by_run[j.run_id] for j in to_submit])
+    for follower, leader in followers:
+        results_by_run[follower.run_id] = _adopt_leader_result(
+            runs_root, follower, leader, results_by_run[leader.run_id])
+    results = [results_by_run[j.run_id] for j in jobs]
+    cleanup_completed_runs(cfg, runs_root, [results_by_run[j.run_id] for j in to_submit])
     return results
+
+
+def _group_same_fingerprint(
+    cfg: dict[str, Any], jobs: list[Job], runs_root: Path, force: bool,
+) -> tuple[list[Job], list[tuple[Job, Job]]]:
+    """Split jobs into ones to submit and (follower, leader) same-input pairs."""
+    if force or not reuse_enabled(cfg):
+        return list(jobs), []
+    groups: dict[str, list[Job]] = {}
+    order: list[str] = []
+    singles: list[Job] = []
+    for job in jobs:
+        fp = current_fingerprint(runs_root / job.run_id)
+        if fp is None:
+            singles.append(job)
+            continue
+        key = fp["fingerprint"]
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(job)
+
+    def rank(job: Job) -> int:
+        run_dir = runs_root / job.run_id
+        status = _load_status(run_dir / "run_status.json")
+        if not status:
+            return 2
+        fp = current_fingerprint(run_dir)
+        if fp is not None and completed_run_matches(run_dir, status, fp):
+            return 0
+        state = str(status.get("state", "")).upper()
+        if state == "SUBMITTED" and status.get("job_ids") and \
+                status.get("simulation_fingerprint") == (fp or {}).get("fingerprint"):
+            return 1
+        return 2
+
+    leaders: set[str] = set()
+    followers: list[tuple[Job, Job]] = []
+    for key in order:
+        members = groups[key]
+        if len(members) == 1:
+            leaders.add(members[0].run_id)
+            continue
+        ranks = {j.run_id: rank(j) for j in members}
+        leader = min(members, key=lambda j: (ranks[j.run_id], members.index(j)))
+        for j in members:
+            # A job whose own run already holds verified results keeps them.
+            if j is leader or ranks[j.run_id] == 0:
+                leaders.add(j.run_id)
+            else:
+                followers.append((j, leader))
+    single_ids = {j.run_id for j in singles}
+    to_submit = [j for j in jobs if j.run_id in leaders or j.run_id in single_ids]
+    return to_submit, followers
+
+
+def _adopt_leader_result(
+    runs_root: Path, job: Job, leader: Job, leader_result: dict[str, Any],
+) -> dict[str, Any]:
+    """Point a same-batch duplicate at its leader's verified completed run."""
+    run_dir = runs_root / job.run_id
+    fp = current_fingerprint(run_dir)
+    base = {
+        "run_id": job.run_id,
+        "model_key": job.model_key,
+        "pdk_node": job.pdk_node, "pdk_platform": job.pdk_platform,
+        "pdk_version": job.pdk_version, "pdk_full_version": job.pdk_full_version,
+        "pdk_status": job.pdk_status,
+        "command": None,
+        "returncode": 0,
+        "job_ids": [],
+        "reused": True,
+        "reused_from": leader.run_id,
+        "completed_via": "same-batch-reuse",
+        "simulation_fingerprint": fp["fingerprint"] if fp is not None else None,
+    }
+    provenance = None
+    if fp is not None and str(leader_result.get("state", "")).upper() == "COMPLETED":
+        provenance = verify_source_run(runs_root / leader.run_id, fp)
+    if provenance is None:
+        # Leader did not produce verifiable results; mirror its state so the
+        # pipeline reports the failure instead of parsing an empty directory.
+        clear_reuse(run_dir)
+        result = {**base, "state": str(leader_result.get("state") or "FINISHED_NO_MEASURE"),
+                  "reused": False}
+    else:
+        record_reuse(run_dir, provenance)
+        result = {**base, "state": "COMPLETED"}
+    write_json(run_dir / "run_status.json", result)
+    print(f"[reuse] {job.run_id} -> same input as {leader.run_id} ({result['state']})", flush=True)
+    return result

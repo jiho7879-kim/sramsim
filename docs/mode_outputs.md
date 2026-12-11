@@ -1,21 +1,23 @@
-# sramsim 모드별 생성물 정리 (v1.2.8)
+# sramsim 모드별 생성물 정리 (v1.2.9)
 
-2026-12-11 갱신 (v1.2.8) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
+2026-12-11 갱신 (v1.2.9) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
 
 ## 기준
 
-v1.2.6 코드에서 번들 YAML(`config/sram_compare.yaml`, 모델 2개 × 셀 3개 HD/HC/ULL, dependency 코너 TT)로 `generate_jobs`를 실제 실행한 결과입니다. 괄호 안은 v1.2.4 값입니다.
+v1.2.9 코드에서 번들 YAML(`config/sram_compare.yaml`, 모델 2개 × 셀 3개 HD/HC/ULL, dependency 코너 TT)로 `generate_jobs`를 실제 실행한 결과입니다. 괄호 안은 v1.2.8 값입니다.
 
 | 모드 | Job 수 (2모델 × 3셀) | 모델·셀 1조합당 |
 | --- | --- | --- |
-| all | 1,002 (936) | 167 (156) |
-| device | 234 (312) | 39 (52) |
-| margin | 690 (546) | 115 (91) |
-| special | 318 (162) | 53 (27) |
-| corner\_spec | 792 (792) | 132 (132) |
-| corner\_spec\_full\_temp | 3,168 (3,168) | 528 (528) |
+| all | 984 (1,002) | 164 (167) |
+| device | 234 (234) | 39 (39) |
+| margin | 672 (690) | 112 (115) |
+| special | 306 (318) | 51 (53) |
+| corner\_spec | 660 (792) | 110 (132) |
+| corner\_spec\_full\_temp | 2,640 (3,168) | 440 (528) |
 
-여섯 모드를 모두 합치면 run 폴더는 4,170개(4,104)이고, 입력 내용(fingerprint)이 서로 다른 시뮬레이션은 2,692개(2,616)입니다. 나머지 1,478개는 reuse가 중복으로 묶습니다. 공유 파일은 v1.2.6부터 모델·셀·조건별 이름을 쓰기 때문에 include 136개, deck 804개입니다. 번들 YAML은 셀과 모델의 geometry가 모두 같은 placeholder라서, 이전에는 내용 해시로 더 적은 수(49개, 266개)로 합쳐졌던 것입니다.
+여섯 모드를 모두 합치면 run 폴더는 3,630개(4,170)이고, 입력 내용(fingerprint)이 서로 다른 시뮬레이션은 2,336개(2,692)입니다. 나머지 1,294개는 reuse가 중복으로 묶습니다.
+
+v1.2.9부터는 **한 번의 실행 안에서도** 입력이 같은 job을 한 번만 제출합니다. 예를 들어 all에서 `isb fixed_dependency`와 `isb_summary`의 TT/25·125·150C/0.75V는 덱이 같아서, 984개 중 18개(모델·셀당 3개)는 제출하지 않고 대표 job의 결과를 씁니다. 그래서 all의 실제 제출 수는 966개입니다. `matrix` 미리보기에서는 `SAME_BATCH_DUPLICATE`로 표시되고, `--force`로 실행하면 묶지 않고 전부 제출합니다. 공유 파일은 v1.2.6부터 모델·셀·조건별 이름을 쓰기 때문에 include 136개, deck 804개입니다. 번들 YAML은 셀과 모델의 geometry가 모두 같은 placeholder라서, 이전에는 내용 해시로 더 적은 수(49개, 266개)로 합쳐졌던 것입니다.
 
 Temp/VOP dependency 점 13개 = 온도 4점(-40/25/125/150 @0.75V) + VOP 10점(@25C) − 겹치는 (25C, 0.75V) 1점.
 
@@ -24,6 +26,8 @@ Temp/VOP dependency 점 13개 = 온도 4점(-40/25/125/150 @0.75V) + VOP 10점(@
 all/device/margin/special은 아래 표의 job 묶음을 골라 쓰는 구조입니다. 개수는 모델·셀 1조합 기준이고, ●는 그 모드에 포함된다는 뜻입니다. MC는 mc\_events=10000, fixed는 MC 없이 1회입니다.
 
 v1.2.5부터 tr과 snmr\_iread의 fixed dependency 값은 별도 job 없이 **grand dependency job의 첫 번째 MC 샘플**에서 계산합니다. `simulation.dependency_variations`에서 grand를 빼면 예전처럼 fixed job이 다시 생깁니다.
+
+v1.2.9부터 Iread summary의 fixed 값(#7 nominal, #8 center)도 **같은 모드 안에 같은 조건의 snmr\_iread grand job이 있으면** 그 첫 MC 샘플에서 계산하고 fixed job은 만들지 않습니다. G 코너(SSG/SFG)도 첫 샘플이 fixed와 같다는 것을 확인했습니다(2026-12-11).
 
 | # | deck | purpose | variation | 코너 | 온도 (C) | VOP (V) | 개수 | all | device | margin | special |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -34,8 +38,8 @@ v1.2.5부터 tr과 snmr\_iread의 fixed dependency 값은 별도 job 없이 **gr
 | 5 | snmr\_iread | fixed\_dependency | grand 첫 샘플로 대체 (job 없음) | TT | Temp/VOP 13점 | Temp/VOP 13점 | 0 |  |  |  |  |
 | 6 | snmr\_iread | margin\_temp\_low\_v | grand | TT | -40, 25, 125, 150 | 0.675 (=0.75×0.9) | 4 | ● |  | ● | ● |
 | 6a | snmr\_iread | worst\_margin\_temp\_low\_v | grand | FSG (SNMR), SSG·SFG (Iread) | -40, 25, 125, 150 | 0.675 | 4×3 | ● |  | ● | ● |
-| 7 | snmr\_iread | iread\_summary\_nominal | fixed | TT | 25 | 0.75 | 1 | ● |  | ● | ● |
-| 8 | snmr\_iread | iread\_summary\_center | fixed | SSG, SFG | -40 | 0.675 | 2 | ● |  | ● | ● |
+| 7 | snmr\_iread | iread\_summary\_nominal | fixed | TT | 25 | 0.75 | 1 | #4 grand 첫 샘플 |  | #4 grand 첫 샘플 | ● |
+| 8 | snmr\_iread | iread\_summary\_center | grand 첫 샘플로 대체 (job 없음) | SSG, SFG | -40 | 0.675 | 0 | #6a | | #6a | #6a |
 | 9 | snmr\_iread | iread\_summary\_sigma | local | SSG, SFG | -40 | 0.675 | 2 | ● |  | ● | ● |
 | 10 | bwrm | dependency | local / grand | TT | Temp/VOP 13점 | Temp/VOP 13점 | 13×2 | ● |  | ● |  |
 | 11 | bwrm | margin\_temp\_low\_v | local / grand | TT | -40, 25, 125, 150 | 0.675 | 4×2 | ● |  | ● | ● |
@@ -44,12 +48,12 @@ v1.2.5부터 tr과 snmr\_iread의 fixed dependency 값은 별도 job 없이 **gr
 | 13 | isb | isb\_summary | fixed | TT, FFPG | 25, 125, 150 | 0.75, 0.825 | 8 | ● |  |  | ● |
 | 14 | retention | retention\_special | fixed | TT (25/125/150), FFPG (125/150) | 25, 125, 150 | 0.52 | 5 | ● |  |  | ● |
 
-**corner\_spec / corner\_spec\_full\_temp**는 별도 생성기를 씁니다. 코너 11개(TT, FF, SS, FS, SF, FFG, SSG, FSG, SFG, FFPG, SSPG) 각각에 아래 12개 job을 만듭니다. corner\_spec은 25C 1점, full\_temp는 -40/25/125/150C 4점이고 VOP는 0.75V(retention만 0.52V)입니다. 두 모드의 25C job은 run\_id가 같아서 그대로 공유됩니다.
+**corner\_spec / corner\_spec\_full\_temp**는 별도 생성기를 씁니다. 코너 11개(TT, FF, SS, FS, SF, FFG, SSG, FSG, SFG, FFPG, SSPG) 각각에 아래 10개 job을 만듭니다(v1.2.8까지 12개). corner\_spec은 25C 1점, full\_temp는 -40/25/125/150C 4점이고 VOP는 0.75V(retention만 0.52V)입니다. 두 모드의 25C job은 run\_id가 같아서 그대로 공유됩니다.
 
 | deck | variation | 비고 |
 | --- | --- | --- |
-| tr | fixed, global, local, grand | 4개 |
-| snmr\_iread | fixed, global, local, grand | 4개, grand에서 SNMR도 계산 |
+| tr | global, local, grand | 3개. Fixed(Device DC, Leakage)는 grand 첫 샘플 (v1.2.9) |
+| snmr\_iread | global, local, grand | 3개. grand에서 SNMR과 Iread Fixed(첫 샘플)도 계산 (v1.2.9) |
 | bwrm | grand | 1개 |
 | iwrite | fixed | 1개 |
 | isb | fixed | 1개 |
@@ -98,14 +102,15 @@ v1.2.6에서 job마다 나오는 KPI입니다. 가짜 측정값을 넣어 `calcu
 | 4 | snmr\_iread dependency grand | Iread Grand sigma, **SNMR Grand mean**, 첫 MC 샘플로 Iread Fixed (purpose=fixed\_dependency) |
 | 6 | snmr\_iread margin\_temp\_low\_v (TT, grand) | Iread Grand sigma, SNMR Grand mean |
 | 6a | snmr\_iread worst\_margin\_temp\_low\_v (grand) | FSG: SNMR Grand mean만. SSG, SFG: Iread Grand sigma만 |
-| 7, 8 | iread\_summary\_nominal, center | Iread\_Fixed (Summary) |
+| 7 | iread\_summary\_nominal (special 단독일 때만 job) | Iread\_Fixed (Summary) |
+| 4, 6a | snmr\_iread grand가 #7/#8 조건(TT/25C/0.75V, SSG·SFG/-40C/0.675V)일 때 | 위 KPI에 더해 **첫 MC 샘플로 Iread\_Fixed (Summary, purpose=iread\_summary\_nominal/center)** (v1.2.9) |
 | 9 | iread\_summary\_sigma | Iread\_Sigma → 파생: Iread\_Minus3/6Sigma, CV\_I\_6Sigma, SSG에서 Iread\_Center/LocalSigma/Worst |
 | 10, 11, 11a | bwrm dependency, margin\_temp\_low\_v, worst\_margin\_temp\_low\_v (SFG) | **BWRM Grand mean (grand job), BWRM Local sigma (local job)** |
 | 11 | (파생) | TT/-40C/0.675V Grand BWRM → special bwrm\_low\_v, TT/125·150C Grand SNMR → special snmr\_low\_v |
 | 12 | isb fixed\_dependency | Istby Fixed |
 | 13 | isb\_summary | Isb (Summary), FFPG/125·150C/0.825V에서 Leakage\_Worst |
 | 14 | retention\_special | Retention (Special) |
-| CS | corner\_spec 전부 | Device DC/Variation/Leakage/Mismatch, Iread Fixed + G/L/G 1sigma, SNMR·BWRM Grand mean/1sigma, Iwrite, Istby 성분 7종, Iret 성분 6종 (변경 없음) |
+| CS | corner\_spec 전부 | Device DC/Variation/Leakage/Mismatch, Iread Fixed + G/L/G 1sigma, SNMR·BWRM Grand mean/1sigma, Iwrite, Istby 성분 7종, Iret 성분 6종. KPI 종류는 그대로이고, v1.2.9부터 Device DC·Leakage Fixed와 Iread Fixed는 grand 첫 샘플에서 계산 (source\_measure에 `@mc_first`) |
 
 정리하면 dependency의 Iread는 Global/Local/Grand sigma가 모두 있고, SNMR과 BWRM은 Grand에서 mean, Local에서 sigma를 뽑습니다.
 

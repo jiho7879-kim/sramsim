@@ -206,13 +206,13 @@ def _generate_corner_spec_jobs(cfg: dict[str, Any], scope: str) -> list[Job]:
         for cell in cells:
             for corner in corners:
                 for temp in temps:
-                    # Device DC fixed + device variation/mismatch MC.
-                    add(_make_job(cfg, model_key, cell, "tr", "corner_spec", corner, "fixed", temp, vop, False, 1))
+                    # Device variation/mismatch MC. Fixed device DC values come from the
+                    # Grand MC first sample (no variation), so no separate fixed job.
                     for variation in ("global", "local", "grand"):
                         add(_make_job(cfg, model_key, cell, "tr", "corner_spec", corner, variation, temp, vop, True))
 
-                    # Iread fixed and Global/Local/Grand 1sigma. Grand also supplies SNMR mean/sigma.
-                    add(_make_job(cfg, model_key, cell, "snmr_iread", "corner_spec", corner, "fixed", temp, vop, False, 1))
+                    # Iread Global/Local/Grand 1sigma. Grand also supplies SNMR mean/sigma
+                    # and the fixed Iread through its first MC sample.
                     for variation in ("global", "local", "grand"):
                         add(_make_job(cfg, model_key, cell, "snmr_iread", "corner_spec", corner, variation, temp, vop, True))
 
@@ -360,4 +360,51 @@ def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
                         corner, "fixed", ret_temp, ret_vop, False, 1,
                     ))
 
-    return sorted((j for j in jobs.values() if job_matches_scope(j, selected_scope, cfg)), key=lambda j: j.run_id)
+    selected = [j for j in jobs.values() if job_matches_scope(j, selected_scope, cfg)]
+    return sorted(drop_fixed_iread_summary_covered_by_grand(selected), key=lambda j: j.run_id)
+
+
+IREAD_SUMMARY_FIXED_PURPOSES = ("iread_summary_nominal", "iread_summary_center")
+
+
+def _condition_key(job: Job) -> tuple:
+    return (job.model_key, job.cell, str(job.corner).upper(), float(job.temp), float(job.vop))
+
+
+def drop_fixed_iread_summary_covered_by_grand(jobs: list[Job]) -> list[Job]:
+    """Remove fixed Iread summary jobs whose value the selected set already has.
+
+    The Grand MC first sample carries no variation and equals the fixed run
+    (all corners, G corners included). When a snmr_iread Grand job at the same
+    model/cell/corner/temperature/VOP is in the same selection, the calculator
+    takes the summary fixed Iread from that job. A mode without such a Grand
+    job (e.g. Special alone for the TT nominal point) keeps its fixed job.
+    """
+    grand = {_condition_key(j) for j in jobs
+             if j.deck == "snmr_iread" and j.mc_enabled and j.variation == "grand"
+             and j.purpose != "corner_spec"}
+    return [j for j in jobs
+            if not (j.deck == "snmr_iread" and not j.mc_enabled
+                    and j.purpose in IREAD_SUMMARY_FIXED_PURPOSES
+                    and _condition_key(j) in grand)]
+
+
+def iread_summary_fixed_purposes_at(cfg: dict[str, Any], job: Job) -> list[str]:
+    """Summary purposes (nominal/center) whose fixed Iread condition equals this job's."""
+    iread_cfg = cfg.get("summary_kpi", {}).get("iread", {})
+    vref = float(cfg["simulation"]["vop"]["reference"])
+    cases = []
+    nominal = iread_cfg.get("nominal")
+    if nominal:
+        cases.append(("iread_summary_nominal", nominal))
+    for case in (iread_cfg.get("sigma_cases") or {}).values():
+        cases.append(("iread_summary_center", case))
+    out: list[str] = []
+    for purpose, case in cases:
+        corner = str(case["corner"]).upper()
+        temp = _clean_number(float(case["temperature"]))
+        vop = _clean_number(vref * float(case.get("vdd_scale", 1.0)))
+        if (corner == str(job.corner).upper() and abs(temp - float(job.temp)) < 1e-12
+                and abs(vop - float(job.vop)) < 1e-12 and purpose not in out):
+            out.append(purpose)
+    return out
