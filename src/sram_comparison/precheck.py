@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from .output_layout import output_path
 
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,39 @@ from .deck_builder import TEMPLATE_FILES, _placeholder_values
 from .job_generator import generate_jobs, normalize_job_scope
 from .kpi_registry import REGISTRY_VERSION, CORNER_SPEC_GROUPS, pending_items
 from .utils import render_placeholders, write_csv
+
+
+_LIB_SECTION = re.compile(r"^\s*\.lib\s+([A-Za-z0-9_+\-.]+)\s*$", re.IGNORECASE)
+
+
+def lib_sections(path: Path) -> set[str]:
+    """Section names defined in a SPICE .lib (`.lib TT` ... `.endl TT`), upper-cased.
+
+    `.lib "file" TT` include calls have two tokens and are not counted.
+    """
+    sections: set[str] = set()
+    with path.open("r", errors="ignore") as handle:
+        for line in handle:
+            match = _LIB_SECTION.match(line)
+            if match:
+                sections.add(match.group(1).upper())
+    return sections
+
+
+def _replace_markers(value: Any, prefix: str = "") -> list[str]:
+    """Paths of every string that still contains REPLACE_ in the configuration."""
+    found: list[str] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if str(key).startswith("_"):
+                continue
+            found.extend(_replace_markers(item, f"{prefix}.{key}" if prefix else str(key)))
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            found.extend(_replace_markers(item, f"{prefix}[{index}]"))
+    elif isinstance(value, str) and "REPLACE_" in value:
+        found.append(prefix)
+    return found
 
 
 def run_precheck(
@@ -55,6 +89,19 @@ def run_precheck(
         add("Configuration", "Runnable core fields", "PASS", "PrimeSim version/model libraries/device models configured")
     for issue in soft_issues:
         add("Configuration", issue, "WARN", "Optional/derived KPI input is not configured")
+    leftover = [p for p in _replace_markers(cfg) if p not in issues]
+    if leftover:
+        add("Configuration", "Leftover REPLACE_ values", "ERROR", ", ".join(leftover[:30]))
+    else:
+        add("Configuration", "Leftover REPLACE_ values", "PASS", "None")
+
+    # Every MC variation used by a job must be defined in the YAML variation map.
+    known_variations = set(cfg.get("variation", {}))
+    unknown = sorted({j.variation for j in jobs if j.mc_enabled and j.variation not in known_variations})
+    if unknown:
+        add("Monte Carlo", "Variation names", "ERROR", f"Not defined under variation: {', '.join(unknown)}")
+    else:
+        add("Monte Carlo", "Variation names", "PASS", ", ".join(sorted({j.variation for j in jobs if j.mc_enabled})) or "No MC jobs")
 
     # Library path visibility is useful locally but not a hard failure because
     # many environments expose PDK paths only on LSF execution hosts.
@@ -62,6 +109,19 @@ def run_precheck(
         lib = Path(str(cfg["models"][model_key].get("spice_lib", ""))).expanduser()
         if lib.exists():
             add("Libraries", model_key, "PASS", str(lib))
+            # The corners requested by this scope must exist as .lib sections.
+            needed = sorted({j.corner.upper() for j in jobs if j.model_key == model_key})
+            try:
+                sections = lib_sections(lib)
+            except OSError as exc:
+                add("Library corners", model_key, "WARN", f"Cannot read sections: {exc}")
+                continue
+            missing = [c for c in needed if c not in sections]
+            if missing:
+                add("Library corners", model_key, "ERROR",
+                    f"Missing .lib section(s): {', '.join(missing)} (found: {', '.join(sorted(sections)) or 'none'})")
+            else:
+                add("Library corners", model_key, "PASS", f"All {len(needed)} corner(s) present: {', '.join(needed)}")
         else:
             add("Libraries", model_key, "WARN", f"Not visible on this host: {lib} (may be cluster-only)")
 
@@ -141,7 +201,7 @@ def run_precheck(
     write_csv(csv_path, ["Section", "Check", "Status", "Detail"], rows, archive_dir=archive_dir)
 
     counts = Counter(r["Status"] for r in rows)
-    summary_path = output_dir / "precheck_summary.txt"
+    summary_path = output_path(output_dir, "precheck_summary")
     summary_lines = [
         f"Scope: {scope}",
         f"Jobs: {len(jobs)}",

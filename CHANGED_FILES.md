@@ -1,10 +1,13 @@
-# v1.2.9 changed files
+# v1.2.10 changed files
 
-- `src/sram_comparison/runner.py` — same-batch dedup of identical fingerprints (`_group_same_fingerprint`, `_adopt_leader_result`).
-- `src/sram_comparison/matrix_planner.py` — `SAME_BATCH_DUPLICATE` state.
-- `src/sram_comparison/job_generator.py` — Corner Spec without tr/snmr_iread fixed jobs; `drop_fixed_iread_summary_covered_by_grand()`, `iread_summary_fixed_purposes_at()`.
-- `src/sram_comparison/calculator.py` — Corner Spec Grand emits Fixed device DC/leakage and Iread Fixed from the first MC sample; snmr_iread Grand emits summary `Iread_Fixed` at summary conditions.
-- `tests/test_reuse_savings_v129.py` — new. `tests/test_fixed_corner_variation_v123.py`, `tests/test_fixed_cell_dependency_v120.py` — use remaining fixed / Grand Corner Spec jobs.
-- `docs/mode_outputs.md`, `docs/reuse_review_v1.2.6.md` — updated.
-- `src/sram_comparison/__init__.py` — version 1.2.9.
+- `src/sram_comparison/config.py` — `margin_temperature.variations.snmr_iread` and `worst_margin_temperature.snmr_variations` default to local + grand.
+- `src/sram_comparison/job_generator.py` — Local snmr_iread jobs for TT low-V and worst FSG low-V.
+- `src/sram_comparison/precheck.py` — library corner sections, leftover `REPLACE_` values, variation names; summary in diagnostics/.
+- `src/sram_comparison/output_layout.py` — `precheck_summary` entry.
+- `src/sram_comparison/calculator.py` — `_tr_unit()`, `_mismatch_unit()` helpers.
+- `src/sram_comparison/analysis_reports.py` — removed (never called).
+- `gui/main_window.py` — now only the window shell; `gui/widgets.py` and `gui/tabs/{dashboard,config,jobs,reports,plot,history,matrix,pdk,admin}.py` — new.
+- `tests/test_precheck_v1210.py`, `tests/test_cleanup_v1210.py` — new. `tests/test_grand_fixed_v125.py` — low-V Local expectations. `tests/test_gui_v050.py`, `tests/test_history_lifecycle_v110.py` — read the split GUI sources.
+- `docs/mode_outputs.md` — updated.
+- `src/sram_comparison/__init__.py` — version 1.2.10.
 - `CHANGELOG.md`, `CHANGED_FILES.md`, `TEST_REPORT.md`, `SHA256_MANIFEST.json` — release metadata.

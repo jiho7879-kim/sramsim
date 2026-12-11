@@ -1,7 +1,8 @@
-# v1.2.9 verification
+# v1.2.10 verification
 
-- Full offline regression suite: **75 passed** (6 new in `test_reuse_savings_v129.py`, including a same-batch run with a fake simulator that is called once for two identical jobs).
-- `python -m compileall -q src gui tests` passed.
-- Job counts checked with the bundled YAML (2 models x 3 cells): ALL 984 (966 submitted), Device 234, Margin 672, Special 306, Corner Spec 660, Corner Spec full temp 2640.
-- Run with `PYTHONPATH=src:. python -m unittest discover -s tests -q`.
-- Not verified here: PrimeSim/LSF execution, and that real PrimeSim Grand output's first data row is the no-variation sample (assumption since v1.2.5, confirmed by the user).
+- Full offline regression suite: **81 passed** (new `test_precheck_v1210.py` and `test_cleanup_v1210.py`).
+- GUI: the window was built offscreen (`QT_QPA_PLATFORM=offscreen`) before and after the split; same 9 tabs, every tab opened, all 117 window methods present.
+- `python -m compileall -q src gui tests` passed; `pyflakes gui/` clean.
+- Job counts with the bundled YAML (2 models x 3 cells): ALL 1032 (1014 submitted), Device 234, Margin 720, Special 354, Corner Spec 660, Corner Spec full temp 2640. All modes: 3678 run folders, 2368 distinct fingerprints.
+- Run with `PYTHONPATH=src:. python -m unittest discover -s tests -q` (add `QT_QPA_PLATFORM=offscreen` for GUI tests).
+- Not verified here: PrimeSim/LSF execution, precheck against a real PDK .lib file.

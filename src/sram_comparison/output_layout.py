@@ -24,6 +24,7 @@ OUTPUT_FILES: dict[str, str] = {
     "run_plan": "diagnostics/run_plan.csv",
     "raw_results_index": "diagnostics/parse_index.csv",
     "precheck_report": "diagnostics/precheck.csv",
+    "precheck_summary": "diagnostics/precheck_summary.txt",
     "parse_diagnostics": "diagnostics/parse_diagnostics.csv",
 }
 

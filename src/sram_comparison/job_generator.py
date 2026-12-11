@@ -63,7 +63,7 @@ _DEFAULT_DEPENDENCY_VARIATIONS = {
     "snmr_iread": ("global", "local", "grand"),
     "bwrm": ("local", "grand"),
 }
-_DEFAULT_MARGIN_TEMP_VARIATIONS = {"snmr_iread": ("grand",), "bwrm": ("local", "grand")}
+_DEFAULT_MARGIN_TEMP_VARIATIONS = {"snmr_iread": ("local", "grand"), "bwrm": ("local", "grand")}
 
 
 def dependency_variations(cfg: dict[str, Any], deck: str) -> list[str]:
@@ -287,10 +287,18 @@ def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
             if bool(worst_temp.get("enabled", True)):
                 worst_vop = vref * float(worst_temp.get("vdd_scale", 0.9))
                 worst_variation = str(worst_temp.get("variation", "grand")).strip().lower()
+                # Iread corners: Grand only (Iread Grand sigma). SNMR corners also get
+                # Local so SNMR has Grand mean + Local sigma.
+                snmr_corners = {c.upper() for c in worst_margin_snmr_corners(cfg)}
+                snmr_vars = [str(v).strip().lower() for v in worst_temp.get("snmr_variations", ["local", "grand"])]
                 for worst_corner in worst_margin_corners(cfg):
-                    for temp in cfg["simulation"]["temperature"]["points"]:
-                        add(_make_job(cfg, model_key, cell, "snmr_iread", "worst_margin_temp_low_v",
-                                      worst_corner, worst_variation, float(temp), worst_vop, True))
+                    variations = [worst_variation]
+                    if worst_corner.upper() in snmr_corners:
+                        variations += [v for v in snmr_vars if v not in variations]
+                    for variation in variations:
+                        for temp in cfg["simulation"]["temperature"]["points"]:
+                            add(_make_job(cfg, model_key, cell, "snmr_iread", "worst_margin_temp_low_v",
+                                          worst_corner, variation, float(temp), worst_vop, True))
                 bwrm_corners = [str(c) for c in worst_temp.get("bwrm_corners", ["SFG"])]
                 bwrm_vars = [str(v).strip().lower() for v in worst_temp.get("bwrm_variations", ["local", "grand"])]
                 for worst_corner in bwrm_corners:
