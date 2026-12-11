@@ -129,7 +129,7 @@ class V110HistoryTests(unittest.TestCase):
         self.assertEqual(check_database(self.db)['schema_version'],3)
 
     def test_matrix_gui_uses_two_column_controls(self):
-        text=(Path(__file__).resolve().parents[1]/'gui'/'main_window.py').read_text()
+        text=(Path(__file__).resolve().parents[1]/'gui'/'tabs'/'matrix.py').read_text()
         self.assertIn('QGridLayout(formgroup)',text)
         self.assertIn("grid.addWidget(edit,r,c*2+1)",text)
         self.assertNotIn('form.addRow(field, edit)',text)

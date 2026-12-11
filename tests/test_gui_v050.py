@@ -117,7 +117,7 @@ class GUIv050Tests(unittest.TestCase):
         self.assertEqual(call.call_count,1)
 
     def test_seed_is_only_in_advanced_yaml(self):
-        source = (ROOT/'gui/main_window.py').read_text()
+        source = '\n'.join(f.read_text() for f in sorted((ROOT/'gui').rglob('*.py')))
         self.assertNotIn('"simulator.seed", "MC seed"',source)
         import yaml
         raw = yaml.safe_load(self.profile.read_text())

@@ -94,6 +94,7 @@ class GrandFixedTests(unittest.TestCase):
             temps = (-40.0, 25.0, 125.0, 150.0)
             self.assertEqual({(j.deck, j.corner, j.variation, j.temp) for j in w},
                              {('snmr_iread', c, 'grand', t) for c in ('SSG', 'SFG', 'FSG') for t in temps}
+                             | {('snmr_iread', 'FSG', 'local', t) for t in temps}
                              | {('bwrm', 'SFG', v, t) for v in ('local', 'grand') for t in temps})
             self.assertTrue(all(abs(j.vop - 0.675) < 1e-12 for j in w))
         for scope in ('device', 'corner_spec'):
@@ -102,9 +103,15 @@ class GrandFixedTests(unittest.TestCase):
         for corner, expected in (('FSG', {('SNMR', 'Grand', 'mean')}),
                                  ('SSG', {('Iread', 'Grand', 'sigma')}),
                                  ('SFG', {('Iread', 'Grand', 'sigma')})):
-            j = _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A', corner=corner, deck='snmr_iread')[0]
+            j = _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A', corner=corner, deck='snmr_iread', variation='grand')[0]
             recs = calculate_run_kpis(ParsedRun(j, {}, stats, []), self.cfg)
             self.assertEqual({(r.item, r.category, r.statistic) for r in recs}, expected)
+        j = _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A',
+                  corner='FSG', deck='snmr_iread', variation='local')[0]
+        recs = calculate_run_kpis(ParsedRun(j, {}, {'snmr_diagonal': {'avg': 0.1, 'std': 0.01}, 'snmr_iread_mot': {'std': 1e-6}}, []), self.cfg)
+        self.assertEqual({(r.item, r.category, r.statistic) for r in recs}, {('SNMR', 'Local', 'sigma')})
+        low = _find(generate_jobs(self.cfg, 'margin'), purpose='margin_temp_low_v', model_key='model_A', deck='snmr_iread', temp=-40.0)
+        self.assertEqual({j.variation for j in low}, {'local', 'grand'})
         got = set()
         for j in _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A', deck='bwrm', temp=-40.0):
             got |= {(r.item, r.category, r.statistic) for r in calculate_run_kpis(ParsedRun(j, {}, {'bwrm_min': {'avg': 0.2, 'std': 0.02}}, []), self.cfg)}

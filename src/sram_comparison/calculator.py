@@ -87,6 +87,18 @@ def _fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:
     return fixed_from_grand(cfg, deck)
 
 
+def _tr_unit(item: str) -> str:
+    """SI unit of a TR item; registry first, then the Vt=V / current=A convention."""
+    definition = item_definition(item)
+    return definition.unit_si if definition else ("V" if item.startswith("Vt") else "A")
+
+
+def _mismatch_unit(item: str) -> str:
+    """SI unit of a mismatch item; registry first, then Vtmm=V / ratio."""
+    definition = item_definition(item)
+    return definition.unit_si if definition else ("V" if item.startswith("Vtmm") else "ratio")
+
+
 def _record(run: ParsedRun, item: str, device: str, category: str, statistic: str,
             value: float, unit_si: str, source: str, purpose: str | None = None) -> KPIRecord:
     j = run.job
@@ -113,7 +125,7 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                 for item, devices in TR_MAP.items():
                     for dev, meas in devices.items():
                         out.append(_record(parsed, item, dev, CATEGORY_DEVICE_DC, "Fixed", run_fixed(parsed, meas),
-                                           (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")), meas))
+                                           _tr_unit(item), meas))
                 for item, devices in TR_FIXED_EXTRA_MAP.items():
                     for dev, meas in devices.items():
                         out.append(_record(parsed, item, dev, CATEGORY_LEAKAGE, "Fixed", run_fixed(parsed, meas), "A", meas))
@@ -122,11 +134,11 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                 for item, devices in TR_MAP.items():
                     for dev, meas in devices.items():
                         out.append(_record(parsed, item, dev, CATEGORY_DEVICE_VARIATION, stat, run_sigma(parsed, meas, ddof),
-                                           (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")), meas))
+                                           _tr_unit(item), meas))
                 if j.variation == "grand":
                     for item, devices in MISMATCH_MAP.items():
                         for dev, meas in devices.items():
-                            unit = item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vtmm") else "ratio")
+                            unit = _mismatch_unit(item)
                             out.append(_record(parsed, item, dev, CATEGORY_MISMATCH, "Grand 1sigma",
                                                run_sigma(parsed, meas, ddof), unit, meas))
                     # Fixed device DC / leakage from the Grand MC first sample (no variation);
@@ -134,7 +146,7 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                     for item, devices in TR_MAP.items():
                         for dev, meas in devices.items():
                             out.append(_record(parsed, item, dev, CATEGORY_DEVICE_DC, "Fixed", run_nominal(parsed, meas),
-                                               (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")),
+                                               _tr_unit(item),
                                                f"{meas}@mc_first"))
                     for item, devices in TR_FIXED_EXTRA_MAP.items():
                         for dev, meas in devices.items():
@@ -146,7 +158,7 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
             for item, devices in TR_MAP.items():
                 for dev, meas in devices.items():
                     out.append(_record(parsed, item, dev, "Fixed", "fixed", run_fixed(parsed, meas),
-                                       (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")), meas))
+                                       _tr_unit(item), meas))
             for item, devices in TR_FIXED_EXTRA_MAP.items():
                 for dev, meas in devices.items():
                     out.append(_record(parsed, item, dev, "Fixed", "fixed", run_fixed(parsed, meas), "A", meas))
@@ -154,12 +166,12 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
             for item, devices in TR_MAP.items():
                 for dev, meas in devices.items():
                     out.append(_record(parsed, item, dev, j.variation.capitalize(), "sigma", run_sigma(parsed, meas, ddof),
-                                       (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")), meas))
+                                       _tr_unit(item), meas))
             # Mismatch KPI is defined only at TT + Grand for the normal dependency flow.
             if j.corner == "TT" and j.variation == "grand":
                 for item, devices in MISMATCH_MAP.items():
                     for dev, meas in devices.items():
-                        unit = item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vtmm") else "ratio")
+                        unit = _mismatch_unit(item)
                         out.append(_record(parsed, item, dev, "Grand", "sigma", run_sigma(parsed, meas, ddof), unit, meas))
             # Fixed dependency values from the Grand MC first sample (no variation).
             if (j.purpose == "dependency" and j.variation == "grand" and _fixed_from_grand(cfg, "tr")
@@ -167,7 +179,7 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                 for item, devices in TR_MAP.items():
                     for dev, meas in devices.items():
                         out.append(_record(parsed, item, dev, "Fixed", "fixed", run_nominal(parsed, meas),
-                                           (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")),
+                                           _tr_unit(item),
                                            f"{meas}@mc_first", purpose="fixed_dependency"))
                 for item, devices in TR_FIXED_EXTRA_MAP.items():
                     for dev, meas in devices.items():

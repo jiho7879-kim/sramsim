@@ -1,3 +1,12 @@
+# SRAM Comparison v1.2.10 — Low-V SNMR sigma, stricter precheck, code cleanup
+
+- **Low-V SNMR Local:** `margin_temp_low_v` (TT) and `worst_margin_temp_low_v` (FSG only) now also run a Local `snmr_iread` job at -40/25/125/150C, VOP×0.9, so SNMR has a Local sigma next to the Grand mean. TT Local also gives Iread Local sigma; FSG Local gives only SNMR. SSG/SFG stay Grand only. Config: `simulation.margin_temperature.variations.snmr_iread` and `worst_margin_temperature.snmr_variations` (default local, grand). Bundled YAML: ALL 984 → 1032 (1014 submitted), Margin 672 → 720, Special 306 → 354.
+- **precheck:** new ERROR checks for missing `.lib <corner>` sections in each model library (skipped when the file is not readable), leftover `REPLACE_` values anywhere in the YAML, and job variations not defined under `variation`. The text summary moves to `diagnostics/precheck_summary.txt`.
+- **Cleanup:** removed the unused `analysis_reports.py`; calculator uses `_tr_unit()` / `_mismatch_unit()` instead of repeating the registry lookup; `gui/main_window.py` (2,150 lines) is split into `gui/widgets.py` and one mixin per tab under `gui/tabs/`. GUI behaviour is unchanged.
+- `docs/mode_outputs.md` updated.
+
+---
+
 # SRAM Comparison v1.2.9 — Fewer redundant simulations
 
 - **Same-batch dedup:** jobs in one run with different run IDs but an identical rendered include+deck (same fingerprint) are submitted once. The leader is the job whose own run already holds or tracks the result, otherwise the first one; the others adopt its verified result after the LSF wait (`completed_via: same-batch-reuse`, reuse block in run_metadata). Bundled YAML: ALL submits 966 of 984 jobs (isb fixed_dependency = isb_summary at TT/25/125/150C). `matrix` preview shows `SAME_BATCH_DUPLICATE`. `--force` and `reuse.enabled: false` submit every job.
