@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -93,73 +92,56 @@ def _placeholder_values(cfg: dict[str, Any], job: Job) -> dict[str, Any]:
     return values
 
 
-def _write_immutable(path: Path, text: str) -> None:
-    """Write a content-addressed shared file once.
-
-    Shared file names include a digest of their contents, so an existing file should
-    already be identical.  Never rewrite it while jobs may still be using it.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        return
-    path.write_text(text, encoding="utf-8")
-
-
 def _slug(value: Any) -> str:
     text = str(value).strip().replace("/", "_").replace(" ", "")
     return text or "na"
 
 
-def _readable_include_name(job: Job, content_hash: str) -> str:
-    # Temp/VOP/seed/MC live in the include, so they belong in its readable name.
-    # Fixed jobs have no variation/seed effect on the include content; the
-    # shared content hash still guarantees uniqueness.
-    variation = job.variation if job.mc_enabled else "fixed"
-    mc = f"mc{job.mc_events}" if job.mc_enabled else "nomc"
-    seed = f"seed{job.seed}" if job.mc_enabled else "noseed"
+def readable_include_name(job: Job) -> str:
+    """Include content = temperature, VOP, seed and model/cell geometry.
+
+    No MC/variation information lives in the include, so the name carries none
+    and every job at the same condition shares one include file.
+    """
     return "__".join([
-        "include", _slug(job.model_key), _slug(job.cell), variation,
-        f"T{slug_float(job.temp)}C", f"V{slug_float(job.vop)}", mc, seed,
-        content_hash[:12],
+        "inc", _slug(job.model_key), _slug(job.cell),
+        f"T{slug_float(job.temp)}C", f"V{slug_float(job.vop)}", f"seed{int(job.seed)}",
     ]) + ".param"
 
 
-def _readable_deck_name(job: Job, content_hash: str) -> str:
-    # Corner/SPICE library/device models live in the deck body.
-    return "__".join([
-        job.deck, _slug(job.model_key), _slug(job.cell), _slug(job.corner),
-        content_hash[:12],
-    ]) + ".in"
-
-
-def _find_existing_by_content(directory: Path, text: str, content_hash: str) -> Path | None:
-    """Locate an already-written shared file with identical content.
-
-    Matches both the current readable names and the older hash-only names
-    (``include_<hash16>.param`` / ``<deck>_<hash16>.in``) because both embed
-    the same sha256, so legacy files are reused rather than duplicated.
-    """
-    if not directory.exists():
-        return None
-    for path in sorted(directory.glob(f"*{content_hash[:12]}*")):
-        if not path.is_file():
-            continue
-        try:
-            if hashlib.sha256(path.read_text(encoding="utf-8").encode("utf-8")).hexdigest() == content_hash:
-                return path
-        except OSError:
-            continue
-    return None
+def readable_deck_name(job: Job) -> str:
+    """Deck content = deck type, SPICE library (model), cell devices, corner and
+    variation (global/local/grand for MC, fixed otherwise) plus MC event count."""
+    variation = _slug(job.variation) if job.mc_enabled else "fixed"
+    parts = [_slug(job.deck), _slug(job.model_key), _slug(job.cell), _slug(job.corner), variation]
+    if job.mc_enabled:
+        parts.append(f"mc{int(job.mc_events)}")
+    return "__".join(parts) + ".in"
 
 
 def _store_shared(shared_dir: Path, readable_name: str, text: str) -> Path:
-    content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    existing = _find_existing_by_content(shared_dir, text, content_hash)
-    if existing is not None:
-        return existing
-    path = shared_dir / readable_name
-    _write_immutable(path, text)
-    return path
+    """Store a shared include/deck under its readable name.
+
+    The same name with the same content is reused as is. If the name already
+    holds different content (e.g. YAML geometry or the .lib changed), the
+    existing file is never overwritten while jobs may use it; a revision
+    suffix (__r2, __r3, ...) is added instead.
+    """
+    shared_dir.mkdir(parents=True, exist_ok=True)
+    stem, suffix = readable_name.rsplit(".", 1)
+    revision = 1
+    while True:
+        name = readable_name if revision == 1 else f"{stem}__r{revision}.{suffix}"
+        path = shared_dir / name
+        if not path.exists():
+            path.write_text(text, encoding="utf-8")
+            return path
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return path
+        except OSError:
+            pass
+        revision += 1
 
 
 def build_job(cfg: dict[str, Any], job: Job, runs_root: Path, templates_root: Path) -> Path:
@@ -185,14 +167,8 @@ def build_job(cfg: dict[str, Any], job: Job, runs_root: Path, templates_root: Pa
     # Deduplicate rendered inputs across runs.  Temp/VOP/geometry-compatible jobs reuse
     # one include file, while deck/model/corner/variation-compatible jobs reuse one deck.
     shared_root = runs_root / "_shared"
-    include_hash = hashlib.sha256(include_text.encode("utf-8")).hexdigest()
-    deck_hash = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
-    include_path = _store_shared(
-        shared_root / "includes", _readable_include_name(job, include_hash), include_text
-    )
-    deck_path = _store_shared(
-        shared_root / "decks", _readable_deck_name(job, deck_hash), body_text
-    )
+    include_path = _store_shared(shared_root / "includes", readable_include_name(job), include_text)
+    deck_path = _store_shared(shared_root / "decks", readable_deck_name(job), body_text)
 
     # run_dir is a direct child of runs_root, therefore ../_shared/... is stable and
     # relocatable together with the whole profile run tree.

@@ -75,7 +75,7 @@ class GrandFixedTests(unittest.TestCase):
             j = _find(jobs, deck='snmr_iread', purpose='dependency', variation=var, model_key='model_A')[0]
             by_var[var] = calculate_run_kpis(ParsedRun(j, {}, stats, []), self.cfg)
         self.assertEqual({r.item for r in by_var['global']}, {'Iread'})
-        self.assertIn(('SNMR', 'Local', 'mean'), {(r.item, r.category, r.statistic) for r in by_var['local']})
+        self.assertIn(('SNMR', 'Local', 'sigma'), {(r.item, r.category, r.statistic) for r in by_var['local']})
         grand = {(r.item, r.category, r.statistic, r.purpose): r for r in by_var['grand']}
         self.assertAlmostEqual(grand[('Iread', 'Fixed', 'fixed', 'fixed_dependency')].value_si, 2.5e-5)
         self.assertAlmostEqual(grand[('SNMR', 'Grand', 'mean', 'dependency')].value_si, 0.12)
@@ -91,14 +91,24 @@ class GrandFixedTests(unittest.TestCase):
     def test_worst_margin_temp_low_v(self):
         for scope in ('all', 'margin', 'special'):
             w = _find(generate_jobs(self.cfg, scope), purpose='worst_margin_temp_low_v', model_key='model_A')
+            temps = (-40.0, 25.0, 125.0, 150.0)
             self.assertEqual({(j.deck, j.corner, j.variation, j.temp) for j in w},
-                             {('snmr_iread', 'SFG', 'grand', t) for t in (-40.0, 25.0, 125.0, 150.0)})
+                             {('snmr_iread', c, 'grand', t) for c in ('SSG', 'SFG', 'FSG') for t in temps}
+                             | {('bwrm', 'SFG', v, t) for v in ('local', 'grand') for t in temps})
             self.assertTrue(all(abs(j.vop - 0.675) < 1e-12 for j in w))
         for scope in ('device', 'corner_spec'):
             self.assertFalse(_find(generate_jobs(self.cfg, scope), purpose='worst_margin_temp_low_v'))
-        j = _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A')[0]
-        recs = calculate_run_kpis(ParsedRun(j, {}, {'snmr_diagonal': {'avg': 0.1}, 'snmr_iread_mot': {'std': 1e-6}}, []), self.cfg)
-        self.assertIn(('SNMR', 'Grand', 'mean'), {(r.item, r.category, r.statistic) for r in recs})
+        stats = {'snmr_diagonal': {'avg': 0.1}, 'snmr_iread_mot': {'std': 1e-6}}
+        for corner, expected in (('FSG', {('SNMR', 'Grand', 'mean')}),
+                                 ('SSG', {('Iread', 'Grand', 'sigma')}),
+                                 ('SFG', {('Iread', 'Grand', 'sigma')})):
+            j = _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A', corner=corner, deck='snmr_iread')[0]
+            recs = calculate_run_kpis(ParsedRun(j, {}, stats, []), self.cfg)
+            self.assertEqual({(r.item, r.category, r.statistic) for r in recs}, expected)
+        got = set()
+        for j in _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A', deck='bwrm', temp=-40.0):
+            got |= {(r.item, r.category, r.statistic) for r in calculate_run_kpis(ParsedRun(j, {}, {'bwrm_min': {'avg': 0.2, 'std': 0.02}}, []), self.cfg)}
+        self.assertEqual(got, {('BWRM', 'Grand', 'mean'), ('BWRM', 'Local', 'sigma')})
 
     def test_bwrm_local_and_grand(self):
         jobs = generate_jobs(self.cfg, 'margin')
@@ -110,7 +120,7 @@ class GrandFixedTests(unittest.TestCase):
         for j in _find(jobs, deck='bwrm', purpose='margin_temp_low_v', model_key='model_A', temp=-40.0):
             recs.extend(calculate_run_kpis(ParsedRun(j, {}, {'bwrm_min': {'avg': 0.2, 'std': 0.02}}, []), self.cfg))
         self.assertEqual({(r.item, r.category, r.statistic) for r in recs},
-                         {('BWRM', 'Local', 'mean'), ('BWRM', 'Grand', 'mean')})
+                         {('BWRM', 'Local', 'sigma'), ('BWRM', 'Grand', 'mean')})
         special = [r for r in add_derived_special(recs, self.cfg) if r.category == 'Special']
         self.assertEqual([(r.item, r.purpose) for r in special], [('BWRM', 'bwrm_low_v')])
 

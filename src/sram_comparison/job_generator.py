@@ -18,9 +18,16 @@ def _unique_operating_points(cfg: dict[str, Any]) -> list[tuple[float, float]]:
     return sorted(points, key=lambda x: (x[0], x[1]))
 
 
+def _clean_number(value: float) -> float:
+    """Drop binary floating-point noise, e.g. 0.75*1.1 -> 0.825 (not 0.8250000000000001)."""
+    return float(f"{float(value):.10g}")
+
+
 def _make_job(cfg: dict[str, Any], model_key: str, cell: str, deck: str, purpose: str,
               corner: str, variation: str, temp: float, vop: float,
               mc_enabled: bool, mc_events: int | None = None) -> Job:
+    temp = _clean_number(temp)
+    vop = _clean_number(vop)
     model = cfg["models"][model_key]
     model_name = model.get("name", model_key)
     rid = run_id([
@@ -71,6 +78,27 @@ def margin_temperature_variations(cfg: dict[str, Any], deck: str) -> list[str]:
     configured = margin_temp.get("variations", {}) or {}
     values = configured.get(deck, _DEFAULT_MARGIN_TEMP_VARIATIONS.get(deck, ()))
     return [str(v).strip().lower() for v in values]
+
+
+def _worst_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
+    return cfg.get("simulation", {}).get("worst_margin_temperature", {}) or {}
+
+
+def worst_margin_iread_corners(cfg: dict[str, Any]) -> list[str]:
+    return [str(c) for c in _worst_cfg(cfg).get("iread_corners", ["SSG", "SFG"])]
+
+
+def worst_margin_snmr_corners(cfg: dict[str, Any]) -> list[str]:
+    return [str(c) for c in _worst_cfg(cfg).get("snmr_corners", ["FSG"])]
+
+
+def worst_margin_corners(cfg: dict[str, Any]) -> list[str]:
+    """snmr_iread worst low-V job corners: union of the Iread and SNMR corners."""
+    corners: list[str] = []
+    for c in worst_margin_iread_corners(cfg) + worst_margin_snmr_corners(cfg):
+        if c.upper() not in {x.upper() for x in corners}:
+            corners.append(c)
+    return corners
 
 
 def fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:
@@ -254,15 +282,22 @@ def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
                             for variation in margin_temperature_variations(cfg, deck):
                                 add(_make_job(cfg, model_key, cell, deck, "margin_temp_low_v", corner, variation, float(temp), margin_vop, True))
 
-            # Worst-corner SNMR low-V temperature dependency (default SFG, VOP*0.9).
+            # Worst-corner low-V temperature dependency (default SFG+SSG, VOP*0.9).
             worst_temp = cfg.get("simulation", {}).get("worst_margin_temperature", {})
             if bool(worst_temp.get("enabled", True)):
                 worst_vop = vref * float(worst_temp.get("vdd_scale", 0.9))
-                worst_corner = str(worst_temp.get("corner", "SFG"))
                 worst_variation = str(worst_temp.get("variation", "grand")).strip().lower()
-                for temp in cfg["simulation"]["temperature"]["points"]:
-                    add(_make_job(cfg, model_key, cell, "snmr_iread", "worst_margin_temp_low_v",
-                                  worst_corner, worst_variation, float(temp), worst_vop, True))
+                for worst_corner in worst_margin_corners(cfg):
+                    for temp in cfg["simulation"]["temperature"]["points"]:
+                        add(_make_job(cfg, model_key, cell, "snmr_iread", "worst_margin_temp_low_v",
+                                      worst_corner, worst_variation, float(temp), worst_vop, True))
+                bwrm_corners = [str(c) for c in worst_temp.get("bwrm_corners", ["SFG"])]
+                bwrm_vars = [str(v).strip().lower() for v in worst_temp.get("bwrm_variations", ["local", "grand"])]
+                for worst_corner in bwrm_corners:
+                    for variation in bwrm_vars:
+                        for temp in cfg["simulation"]["temperature"]["points"]:
+                            add(_make_job(cfg, model_key, cell, "bwrm", "worst_margin_temp_low_v",
+                                          worst_corner, variation, float(temp), worst_vop, True))
 
             # Vtmm / Abeta are defined at TT + Grand even if another dependency corner is selected.
             # The special TR point (TT / reference temp / reference VOP) also needs Global/Local.

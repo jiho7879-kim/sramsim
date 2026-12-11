@@ -74,8 +74,15 @@ DEFAULTS: dict[str, Any] = {
             "enabled": True, "vdd_scale": 0.9,
             "variations": {"snmr_iread": ["grand"], "bwrm": ["local", "grand"]},
         },
-        # Worst-corner SNMR low-V temperature dependency (snmr_iread only).
-        "worst_margin_temperature": {"enabled": True, "corner": "SFG", "vdd_scale": 0.9, "variation": "grand"},
+        # Worst-corner low-V temperature dependency.
+        # snmr_iread (Grand): jobs at iread_corners + snmr_corners; Iread is reported
+        # only for iread_corners and SNMR only for snmr_corners.
+        # bwrm: `bwrm_corners`, Local+Grand (Grand mean, Local sigma).
+        "worst_margin_temperature": {
+            "enabled": True, "iread_corners": ["SSG", "SFG"], "snmr_corners": ["FSG"],
+            "bwrm_corners": ["SFG"], "vdd_scale": 0.9, "variation": "grand",
+            "bwrm_variations": ["local", "grand"],
+        },
         # Fixed (nominal) TR dependency values. When the TR Grand MC job exists at
         # the same condition, its first MC sample (no variation) supplies the fixed
         # values and no separate fixed job is generated.
