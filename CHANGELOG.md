@@ -1,3 +1,14 @@
+# SRAM Comparison v1.2.6 — KPI rules, clean VOP, readable shared file names
+
+- **KPI rules (non-corner-spec):** Iread sigma from Global, Local and Grand. SNMR: mean from Grand, sigma from Local (category `Local`, statistic `sigma`). BWRM: mean from Grand, sigma from Local. Global no longer yields SNMR/BWRM.
+- **Worst low-V (`worst_margin_temp_low_v`, VOP×0.9, -40/25/125/150C):** `snmr_iread` Grand at FSG (SNMR mean only) and SSG/SFG (Iread Grand sigma only); `bwrm` Local+Grand at SFG. Config `simulation.worst_margin_temperature`: `iread_corners`, `snmr_corners`, `bwrm_corners`, `bwrm_variations`. (v1.2.5 used SFG for SNMR; corrected to FSG.)
+- **Clean numbers:** job temperature/VOP are rounded to 10 significant digits, so 0.75×1.1 is written as 0.825 (not 0.8250000000000001). Run IDs are unchanged; 0.825V jobs get new include content and are simulated once more.
+- **Readable shared file names (no hash):** `runs/<profile>/_shared/includes/inc__<model>__<cell>__T<temp>C__V<vop>__seed<seed>.param`, `runs/<profile>/_shared/decks/<deck>__<model>__<cell>__<corner>__<global|local|grand>__mc<N>.in` or `...__fixed.in`. Same name with different content gets `__r2`, `__r3`; existing files are never overwritten. Reuse is still decided by file content, so completed runs are not re-simulated because of the rename. Old hash-named files are left in place.
+- Job count per model x cell (bundled YAML): ALL 167, Device 39, Margin 115, Special 53.
+- `docs/mode_outputs.md` updated.
+
+---
+
 # SRAM Comparison v1.2.5 — TR/SNMR/BWRM job set
 
 - **Fixed dependency from Grand MC (TR, SNMR/Iread):** the first MC sample of the Grand dependency job carries no variation, so it supplies the fixed values. Separate `tr`/`snmr_iread` `fixed_dependency` jobs are no longer generated. KPI rows keep `purpose=fixed_dependency`, category `Fixed`, statistic `fixed`; `source_measure` ends in `@mc_first`.

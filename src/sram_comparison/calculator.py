@@ -191,13 +191,25 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
             out.append(_record(parsed, "Iread_Sigma", "CELL", "Summary", "sigma",
                                abs(run_sigma(parsed, meas, ddof)), "A", meas))
         else:
-            out.append(_record(parsed, "Iread", "CELL", j.variation.capitalize(), "sigma",
-                               abs(run_sigma(parsed, meas, ddof)), "A", meas))
-            # SNMR comes from Local/Grand MC; Global is used for Iread only.
-            if j.variation in {"local", "grand"}:
-                meas2 = CELL_MEASURES["SNMR"]
-                out.append(_record(parsed, "SNMR", "CELL", j.variation.capitalize(), "mean",
+            iread_allowed = snmr_allowed = True
+            if j.purpose == "worst_margin_temp_low_v":
+                from .job_generator import worst_margin_iread_corners, worst_margin_snmr_corners
+                corner = str(j.corner).upper()
+                iread_allowed = corner in {c.upper() for c in worst_margin_iread_corners(cfg)}
+                snmr_allowed = corner in {c.upper() for c in worst_margin_snmr_corners(cfg)}
+            if iread_allowed:
+                out.append(_record(parsed, "Iread", "CELL", j.variation.capitalize(), "sigma",
+                                   abs(run_sigma(parsed, meas, ddof)), "A", meas))
+            # SNMR: mean from Grand MC, sigma from Local MC. Global is used for Iread only.
+            meas2 = CELL_MEASURES["SNMR"]
+            if not snmr_allowed:
+                pass
+            elif j.variation == "grand":
+                out.append(_record(parsed, "SNMR", "CELL", "Grand", "mean",
                                    run_mean(parsed, meas2), "V", meas2))
+            elif j.variation == "local":
+                out.append(_record(parsed, "SNMR", "CELL", "Local", "sigma",
+                                   run_sigma(parsed, meas2, ddof), "V", meas2))
             # Fixed Iread dependency from the Grand MC first sample (no variation).
             if j.purpose == "dependency" and j.variation == "grand" and _fixed_from_grand(cfg, "snmr_iread"):
                 out.append(_record(parsed, "Iread", "CELL", "Fixed", "fixed",
@@ -210,9 +222,14 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
         out.append(_record(parsed, "BWRM", "CELL", CATEGORY_MARGIN, "Grand 1sigma", run_sigma(parsed, meas, ddof), "V", meas))
 
     elif j.deck == "bwrm" and j.purpose != "corner_spec" and j.mc_enabled:
+        # BWRM: mean from Grand MC, sigma from Local MC.
         meas = CELL_MEASURES["BWRM"]
-        out.append(_record(parsed, "BWRM", "CELL", j.variation.capitalize(), "mean",
-                           run_mean(parsed, meas), "V", meas))
+        if j.variation == "grand":
+            out.append(_record(parsed, "BWRM", "CELL", "Grand", "mean",
+                               run_mean(parsed, meas), "V", meas))
+        elif j.variation == "local":
+            out.append(_record(parsed, "BWRM", "CELL", "Local", "sigma",
+                               run_sigma(parsed, meas, ddof), "V", meas))
 
     elif j.deck == "retention" and j.purpose == "corner_spec":
         for item, meas in RETENTION_MAP.items():
@@ -270,8 +287,12 @@ def expected_measures_for_job(job) -> list[str]:
         return sorted(set(names))
     if job.deck == "snmr_iread":
         names = [CELL_MEASURES["Iread"]]
+        worst_iread_only = False
+        if job.purpose == "worst_margin_temp_low_v":
+            from .job_generator import worst_margin_snmr_corners
+            worst_iread_only = str(job.corner).upper() not in {c.upper() for c in worst_margin_snmr_corners({})}
         if (job.mc_enabled and job.purpose not in {"corner_spec", "iread_summary_sigma"}
-                and job.variation in {"local", "grand"}) or (job.purpose == "corner_spec" and job.variation == "grand"):
+                and job.variation in {"local", "grand"} and not worst_iread_only) or (job.purpose == "corner_spec" and job.variation == "grand"):
             names.append(CELL_MEASURES["SNMR"])
         return names
     if job.deck == "bwrm":
