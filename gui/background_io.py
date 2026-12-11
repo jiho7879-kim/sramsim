@@ -109,7 +109,9 @@ def find_reports(profile_path: str, workspace: str, resources: str) -> dict[str,
 
     cfg = load_config(profile_path, workspace_root=workspace, resource_root=resources)
     root = Path(workspace) / "results" / cfg["_profile_id"]
-    files = sorted(root.glob("*/*.csv"))  # results/<profile>/<mode>/*.csv
+    # results/<profile>/<mode>/kpi_results.csv and <mode>/{reports,review,diagnostics}/*.csv
+    files = sorted(root.glob("*/*.csv")) + sorted(
+        p for p in root.glob("*/*/*.csv") if p.parent.name in {"reports", "review", "diagnostics"})
     files += sorted(root.glob("*.csv")) + sorted(root.glob("modes/*/*.csv"))  # legacy layout
     return {"root": str(root), "files": [(p.relative_to(root).as_posix(), str(p)) for p in files]}
 

@@ -46,6 +46,20 @@ python sram_compare.py parse-report --config config/YOUR_NODE.yaml --scope devic
 
 Run IDs are checked against the jobs the engine itself generates. `run-ids` does **not** automatically regenerate full reports unless `--report-after` is explicitly supplied.
 
+## Results layout (v1.2.8)
+
+```
+results/<profile>/<mode>/            # mode = all, device, margin, special, corner_spec, corner_spec_full_temp
+  kpi_results.csv                    # all KPI records (History import source)
+  reports/   dependency_temperature.csv, dependency_vdd.csv, special_points.csv, kpi_summary.csv,
+             corner_spec_wide.csv, corner_spec_long.csv
+  review/    model_gap_ranking.csv, trend_alerts.csv
+  diagnostics/ run_plan.csv, parse_index.csv, precheck.csv, parse_diagnostics.csv
+  _archive/<timestamp>/              # previous versions of changed files
+```
+
+A report is written only when the mode has jobs that feed it (e.g. Device has no special/summary report; Corner Spec has only the corner spec tables).
+
 ## Optional SQLite history for a shared project account
 
 ```bash
@@ -211,7 +225,7 @@ before using this feature on production project storage.
 - No changes to YAML, SPICE decks, simulation formulas or job generation. Real PrimeSim/LSF and corporate downstream-tool verification remain outstanding.
 
 ### v1.2.2: Troubleshooting empty ALL reports
-Run `python sram_compare.py parse-report --scope all --config config/<your_profile>.yaml` from the original workspace. This performs no new simulation. A profile or working-directory mismatch can make all measurement files invisible. Inspect `results/<profile>/all/raw_results_index.csv`: `run_dir_exists`, `resolved_source_dir`, `run_state`, `source_file_count`, `status`, `parsed_measures`, `missing_expected`, `finite_kpi_count`, and `kpi_status`. Use `diagnose-parse --scope all` for a fresh uncached parse diagnosis. `kpi_summary_report.csv` can contain template rows even when no KPI exists. `dependency_trend_alerts.csv` may legitimately have only headers if no alerts are found. `model_difference_ranking.csv` may be empty in single-model mode. When no finite KPI exists, collection now stops after writing the diagnostic index and preserves previous KPI/report CSVs. Partial results remain publishable with a warning. Previously overwritten reports are not automatically recovered; look in `_archive/`.
+Run `python sram_compare.py parse-report --scope all --config config/<your_profile>.yaml` from the original workspace. This performs no new simulation. A profile or working-directory mismatch can make all measurement files invisible. Inspect `results/<profile>/all/diagnostics/parse_index.csv`: `run_dir_exists`, `resolved_source_dir`, `run_state`, `source_file_count`, `status`, `parsed_measures`, `missing_expected`, `finite_kpi_count`, and `kpi_status`. Use `diagnose-parse --scope all` for a fresh uncached parse diagnosis. `reports/kpi_summary.csv` can contain template rows even when no KPI exists. `review/trend_alerts.csv` may legitimately have only headers if no alerts are found. `review/model_gap_ranking.csv` may be empty in single-model mode. When no finite KPI exists, collection now stops after writing the diagnostic index and preserves previous KPI/report CSVs. Partial results remain publishable with a warning. Previously overwritten reports are not automatically recovered; look in `_archive/`.
 
 
 ## v1.2.3 update — Fixed Corner variation mapping

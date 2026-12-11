@@ -78,7 +78,7 @@ class PDKMetadataTests(unittest.TestCase):
 
     def test_job_plan_metadata_and_rendered_deck_version(self):
         jobs = plan(self.cfg, scope="device")
-        with (self.output_root / "device" / "run_plan.csv").open(newline="") as f:
+        with (self.output_root / "device" / "diagnostics/run_plan.csv").open(newline="") as f:
             rows = list(csv.DictReader(f))
         self.assertTrue(rows)
         self.assertEqual(next(row["pdk_node"] for row in rows if row["model_key"] == "AA"), "AAA")
@@ -116,18 +116,18 @@ class PDKMetadataTests(unittest.TestCase):
             with (out / name).open(newline="", encoding="utf-8-sig") as f:
                 row = next(csv.DictReader(f))
             self.assertEqual(row["pdk_node"], "AAA")
-        files = ("temperature_report.csv", "vdd_report.csv", "special_report.csv", "kpi_summary_report.csv",
-                 "model_difference_ranking.csv", "dependency_trend_alerts.csv")
+        files = ("reports/dependency_temperature.csv", "reports/dependency_vdd.csv", "reports/special_points.csv", "reports/kpi_summary.csv",
+                 "review/model_gap_ranking.csv", "review/trend_alerts.csv")
         for name in files:
             with (self.output_root / "all" / name).open(newline="", encoding="utf-8-sig") as f:
                 reader = csv.DictReader(f)
-                if name == "dependency_trend_alerts.csv":
+                if name == "review/trend_alerts.csv":
                     self.assertIn("PDK Node", reader.fieldnames, name)
                     self.assertIn("PDK Version", reader.fieldnames, name)
                     continue
                 self.assertIn("Baseline PDK Node", reader.fieldnames, name)
                 self.assertIn("Target PDK Version", reader.fieldnames, name)
-                if name in ("temperature_report.csv", "vdd_report.csv", "model_difference_ranking.csv"):
+                if name in ("reports/dependency_temperature.csv", "reports/dependency_vdd.csv", "review/model_gap_ranking.csv"):
                     first = next(reader)
                     self.assertEqual(first["Baseline PDK Node"], "AAA", name)
                     self.assertEqual(first["Target PDK Version"], "V12.3.4", name)
