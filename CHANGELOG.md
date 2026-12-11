@@ -1,3 +1,12 @@
+# SRAM Comparison v1.2.7 — Unified results layout
+
+- Every mode, including ALL, now writes to `results/<profile>/<mode>/` (e.g. `results/node/all/`, `results/node/margin/`). The `modes/` level and the ALL special case are gone. Archives go to `results/<profile>/<mode>/_archive/<timestamp>/`.
+- Existing files in the legacy locations (`results/<profile>/*.csv`, `results/<profile>/modes/<mode>/`) are not moved or deleted. History import (`db-sources`, GUI Import existing KPI) still discovers them and infers the scope from the legacy path; the GUI report list shows both.
+- To produce reports in the new location from existing runs without simulating: `python sram_compare.py parse-report --scope <mode> --config ...`.
+- No changes to jobs, decks, KPI calculation or report contents.
+
+---
+
 # SRAM Comparison v1.2.6 — KPI rules, clean VOP, readable shared file names
 
 - **KPI rules (non-corner-spec):** Iread sigma from Global, Local and Grand. SNMR: mean from Grand, sigma from Local (category `Local`, statistic `sigma`). BWRM: mean from Grand, sigma from Local. Global no longer yields SNMR/BWRM.

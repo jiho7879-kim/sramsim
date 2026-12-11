@@ -47,7 +47,7 @@ DEFAULTS: dict[str, Any] = {
         "enabled": True,
     },
     # Report preservation: before a stable-path report file is overwritten with
-    # different content, the previous version is copied to results/<profile>/_archive/.
+    # different content, the previous version is copied to results/<profile>/<mode>/_archive/.
     "reports": {
         "archive_previous": True,
     },

@@ -38,11 +38,10 @@ def runs_root(cfg: dict[str, Any]) -> Path:
 
 
 def results_root(cfg: dict[str, Any], scope: str | None = None) -> Path:
+    """Every mode, including ALL, writes to results/<profile>/<mode>/ (v1.2.7)."""
     base = workspace_root(cfg) / "results" / profile_id(cfg)
     selected_scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
-    if selected_scope == "all":
-        return base
-    return base / "modes" / selected_scope
+    return base / selected_scope
 
 
 def ensure_workspace(cfg: dict[str, Any], scope: str | None = None) -> Path:
@@ -62,13 +61,9 @@ def report_archive_dir(cfg: dict[str, Any], scope: str | None = None) -> Path | 
     global _ARCHIVE_STAMP
     if not bool(cfg.get("reports", {}).get("archive_previous", True)):
         return None
-    base = workspace_root(cfg) / "results" / profile_id(cfg)
-    selected_scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
     if _ARCHIVE_STAMP is None:
         _ARCHIVE_STAMP = time.strftime("%Y%m%d_%H%M%S")
-    if selected_scope == "all":
-        return base / "_archive" / f"{_ARCHIVE_STAMP}__all"
-    return base / "modes" / selected_scope / "_archive" / _ARCHIVE_STAMP
+    return results_root(cfg, scope) / "_archive" / _ARCHIVE_STAMP
 
 
 def plan(cfg: dict[str, Any], scope: str | None = None) -> list:

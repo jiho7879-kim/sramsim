@@ -1,6 +1,6 @@
-# sramsim 모드별 생성물 정리 (v1.2.6)
+# sramsim 모드별 생성물 정리 (v1.2.7)
 
-2026-12-11 갱신 (v1.2.6) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
+2026-12-11 갱신 (v1.2.7) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
 
 ## 기준
 
@@ -59,7 +59,7 @@ v1.2.5부터 tr과 snmr\_iread의 fixed dependency 값은 별도 job 없이 **gr
 
 ## 모드별 리포트 파일
 
-all은 `results/<profile>/`, 나머지는 `results/<profile>/modes/<scope>/`에 씁니다. 리포트 종류는 모드보다 "corner\_spec 계열인가 아닌가"로만 갈립니다 (`pipeline.report`).
+v1.2.7부터 모든 모드가 `results/<profile>/<mode>/`에 씁니다(all도 `results/<profile>/all/`). 이전 버전은 all만 `results/<profile>/`에, 나머지는 `results/<profile>/modes/<mode>/`에 썼습니다. 예전 위치의 kpi\_results.csv는 옮기지 않고, History import에서 계속 읽을 수 있습니다. 보관본은 `results/<profile>/<mode>/_archive/<시각>/`에 쌓입니다. 리포트 종류는 corner\_spec 계열인지 아닌지로만 갈립니다(`pipeline.report`).
 
 | 파일 | 만드는 단계 | all / device / margin / special | corner\_spec / full\_temp |
 | --- | --- | --- | --- |

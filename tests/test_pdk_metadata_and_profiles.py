@@ -78,7 +78,7 @@ class PDKMetadataTests(unittest.TestCase):
 
     def test_job_plan_metadata_and_rendered_deck_version(self):
         jobs = plan(self.cfg, scope="device")
-        with (self.output_root / "modes" / "device" / "run_plan.csv").open(newline="") as f:
+        with (self.output_root / "device" / "run_plan.csv").open(newline="") as f:
             rows = list(csv.DictReader(f))
         self.assertTrue(rows)
         self.assertEqual(next(row["pdk_node"] for row in rows if row["model_key"] == "AA"), "AAA")
@@ -119,7 +119,7 @@ class PDKMetadataTests(unittest.TestCase):
         files = ("temperature_report.csv", "vdd_report.csv", "special_report.csv", "kpi_summary_report.csv",
                  "model_difference_ranking.csv", "dependency_trend_alerts.csv")
         for name in files:
-            with (self.output_root / name).open(newline="", encoding="utf-8-sig") as f:
+            with (self.output_root / "all" / name).open(newline="", encoding="utf-8-sig") as f:
                 reader = csv.DictReader(f)
                 if name == "dependency_trend_alerts.csv":
                     self.assertIn("PDK Node", reader.fieldnames, name)
