@@ -275,6 +275,16 @@ def parse_run(
             # PrimeSim summary is expected for MC. Fall back only if it is absent.
             if not stats:
                 full_mode = True
+            else:
+                # The first MC sample carries no variation (nominal). Keep it so
+                # fixed dependency values can be taken from the Grand MC run.
+                for path in files:
+                    row = _parse_first_data_row(path)
+                    if row:
+                        for name, value in row.items():
+                            if name in stats:
+                                stats[name]["nominal"] = value
+                        break
         else:
             for path in files:
                 row = _parse_first_data_row(path)
@@ -338,7 +348,7 @@ def write_run_raw(parsed: ParsedRun, run_dir: Path) -> Path:
 
 # Incremental-parse cache schema. Bump when parser semantics change in a way
 # that should invalidate previously cached parsed summaries.
-PARSER_CACHE_VERSION = "2026.10.16-summary-v1"
+PARSER_CACHE_VERSION = "2026.12.11-summary-nominal-v2"
 
 
 def parse_source_signature(job: Job, run_dir: Path) -> list[dict[str, int | str]]:

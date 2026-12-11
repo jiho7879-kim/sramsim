@@ -86,7 +86,7 @@ def _report_rows(records: list[KPIRecord], cfg: dict[str, Any], axis: str) -> tu
         selected = [
             r for r in records
             if (r.purpose in {"dependency", "mismatch_tt", "fixed_dependency"} and _same(r.vop, vref))
-            or (r.purpose == "margin_temp_low_v" and r.item in {"SNMR", "BWRM"})
+            or (r.purpose in {"margin_temp_low_v", "worst_margin_temp_low_v"} and r.item in {"SNMR", "BWRM"})
         ]
         ref_value = tref
         get_axis = lambda r: r.temp

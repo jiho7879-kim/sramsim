@@ -51,6 +51,37 @@ def _make_job(cfg: dict[str, Any], model_key: str, cell: str, deck: str, purpose
     )
 
 
+_DEFAULT_DEPENDENCY_VARIATIONS = {
+    "tr": ("global", "local", "grand"),
+    "snmr_iread": ("global", "local", "grand"),
+    "bwrm": ("local", "grand"),
+}
+_DEFAULT_MARGIN_TEMP_VARIATIONS = {"snmr_iread": ("grand",), "bwrm": ("local", "grand")}
+
+
+def dependency_variations(cfg: dict[str, Any], deck: str) -> list[str]:
+    """MC variations generated for the normal Temp/VOP dependency of one deck."""
+    configured = cfg.get("simulation", {}).get("dependency_variations", {}) or {}
+    values = configured.get(deck, _DEFAULT_DEPENDENCY_VARIATIONS.get(deck, ()))
+    return [str(v).strip().lower() for v in values]
+
+
+def margin_temperature_variations(cfg: dict[str, Any], deck: str) -> list[str]:
+    margin_temp = cfg.get("simulation", {}).get("margin_temperature", {}) or {}
+    configured = margin_temp.get("variations", {}) or {}
+    values = configured.get(deck, _DEFAULT_MARGIN_TEMP_VARIATIONS.get(deck, ()))
+    return [str(v).strip().lower() for v in values]
+
+
+def fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:
+    """True when fixed dependency values come from the Grand MC first sample.
+
+    The first MC sample carries no variation, so it equals the fixed run. A
+    separate fixed job is generated only when no Grand dependency job exists.
+    """
+    return deck in {"tr", "snmr_iread"} and "grand" in dependency_variations(cfg, deck)
+
+
 JOB_SCOPES = ("all", "device", "margin", "special", "corner_spec", "corner_spec_full_temp")
 
 
@@ -97,17 +128,19 @@ def job_matches_scope(job: Job, scope: str, cfg: dict[str, Any] | None = None) -
             "isb_summary",
             "retention_special",
             "margin_temp_low_v",
+            "worst_margin_temp_low_v",
             "mismatch_tt",
         }:
             return True
         # When TT is already part of the normal dependency set there is no separate
-        # mismatch_tt job. Reuse the exact TT/Grand/reference TR run needed for VTMM.
+        # mismatch_tt job. Reuse the exact TT/reference TR runs (Global/Local/Grand)
+        # for the special TR point; Grand also supplies VTMM.
         if cfg is not None and job.deck == "tr" and job.purpose == "dependency":
             tref = float(cfg["simulation"]["temperature"]["reference"])
             vref = float(cfg["simulation"]["vop"]["reference"])
             return (
                 job.corner == "TT"
-                and job.variation == "grand"
+                and job.variation in {"global", "local", "grand"}
                 and abs(float(job.temp) - tref) < 1e-12
                 and abs(float(job.vop) - vref) < 1e-12
             )
@@ -192,17 +225,24 @@ def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
         for cell in cells:
             # Normal Temp/VOP dependency jobs.
             fixed_tr_enabled = bool(cfg.get("simulation", {}).get("tr_fixed_dependency", {}).get("enabled", True))
+            tr_variations = dependency_variations(cfg, "tr")
+            snmr_variations = dependency_variations(cfg, "snmr_iread")
+            bwrm_variations = dependency_variations(cfg, "bwrm")
             for corner in dependency_corners:
                 for temp, vop in ops:
-                    for variation in ("global", "local", "grand"):
+                    for variation in tr_variations:
                         add(_make_job(cfg, model_key, cell, "tr", "dependency", corner, variation, temp, vop, True))
+                    for variation in snmr_variations:
                         add(_make_job(cfg, model_key, cell, "snmr_iread", "dependency", corner, variation, temp, vop, True))
-                    # Fixed cell read/standby dependency: no Monte Carlo.
-                    add(_make_job(cfg, model_key, cell, "snmr_iread", "fixed_dependency", corner, "fixed", temp, vop, False, 1))
+                    # Fixed cell read dependency: taken from the Grand MC first sample
+                    # when Grand exists, otherwise a dedicated non-MC job.
+                    if not fixed_from_grand(cfg, "snmr_iread"):
+                        add(_make_job(cfg, model_key, cell, "snmr_iread", "fixed_dependency", corner, "fixed", temp, vop, False, 1))
                     add(_make_job(cfg, model_key, cell, "isb", "fixed_dependency", corner, "fixed", temp, vop, False, 1))
-                    if fixed_tr_enabled:
+                    if fixed_tr_enabled and not fixed_from_grand(cfg, "tr"):
                         add(_make_job(cfg, model_key, cell, "tr", "fixed_dependency", corner, "fixed", temp, vop, False, 1))
-                    add(_make_job(cfg, model_key, cell, "bwrm", "dependency", corner, "grand", temp, vop, True))
+                    for variation in bwrm_variations:
+                        add(_make_job(cfg, model_key, cell, "bwrm", "dependency", corner, variation, temp, vop, True))
 
             # SNMR/BWRM low-V temperature dependency at reference VOP * scale.
             margin_temp = cfg.get("simulation", {}).get("margin_temperature", {})
@@ -210,13 +250,28 @@ def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
                 margin_vop = vref * float(margin_temp.get("vdd_scale", 0.9))
                 for corner in dependency_corners:
                     for temp in cfg["simulation"]["temperature"]["points"]:
-                        add(_make_job(cfg, model_key, cell, "snmr_iread", "margin_temp_low_v", corner, "grand", float(temp), margin_vop, True))
-                        add(_make_job(cfg, model_key, cell, "bwrm", "margin_temp_low_v", corner, "grand", float(temp), margin_vop, True))
+                        for deck in ("snmr_iread", "bwrm"):
+                            for variation in margin_temperature_variations(cfg, deck):
+                                add(_make_job(cfg, model_key, cell, deck, "margin_temp_low_v", corner, variation, float(temp), margin_vop, True))
+
+            # Worst-corner SNMR low-V temperature dependency (default SFG, VOP*0.9).
+            worst_temp = cfg.get("simulation", {}).get("worst_margin_temperature", {})
+            if bool(worst_temp.get("enabled", True)):
+                worst_vop = vref * float(worst_temp.get("vdd_scale", 0.9))
+                worst_corner = str(worst_temp.get("corner", "SFG"))
+                worst_variation = str(worst_temp.get("variation", "grand")).strip().lower()
+                for temp in cfg["simulation"]["temperature"]["points"]:
+                    add(_make_job(cfg, model_key, cell, "snmr_iread", "worst_margin_temp_low_v",
+                                  worst_corner, worst_variation, float(temp), worst_vop, True))
 
             # Vtmm / Abeta are defined at TT + Grand even if another dependency corner is selected.
+            # The special TR point (TT / reference temp / reference VOP) also needs Global/Local.
             if "TT" not in dependency_corners:
+                tref = float(cfg["simulation"]["temperature"]["reference"])
                 for temp, vop in ops:
                     add(_make_job(cfg, model_key, cell, "tr", "mismatch_tt", "TT", "grand", temp, vop, True))
+                for variation in ("global", "local"):
+                    add(_make_job(cfg, model_key, cell, "tr", "mismatch_tt", "TT", variation, tref, vref, True))
 
             # KPI summary: nominal fixed Iread.
             iread_cfg = cfg["summary_kpi"]["iread"]

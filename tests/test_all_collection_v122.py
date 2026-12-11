@@ -76,6 +76,7 @@ class AllCollectionTests(unittest.TestCase):
         self.assertTrue(all(r['status']=='PARSE_ERROR' and r['run_dir_exists']=='False' and r['finite_kpi_count']=='0' for r in rows))
 
     def test_parse_pass_without_expected_kpi_is_detected(self):
+        self.cfg['simulation']['dependency_variations']={'tr':['global','local'],'snmr_iread':['global','local','grand'],'bwrm':['local','grand']}
         job=next(j for j in generate_jobs(self.cfg,'all') if j.deck=='tr' and not j.is_mc)
         rd=runs_root(self.cfg)/job.run_id
         rd.mkdir(parents=True)

@@ -70,9 +70,23 @@ DEFAULTS: dict[str, Any] = {
         "temperature": {"reference": 25, "points": [-40, 25, 125, 150]},
         "vop": {"reference": 0.75, "points": [0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0, 1.1, 1.2]},
         # SNMR/BWRM also get a low-V temperature dependency at reference VOP * scale.
-        "margin_temperature": {"enabled": True, "vdd_scale": 0.9},
-        # TR fixed-corner absolute-value dependency is generated in addition to MC sigma dependency.
+        "margin_temperature": {
+            "enabled": True, "vdd_scale": 0.9,
+            "variations": {"snmr_iread": ["grand"], "bwrm": ["local", "grand"]},
+        },
+        # Worst-corner SNMR low-V temperature dependency (snmr_iread only).
+        "worst_margin_temperature": {"enabled": True, "corner": "SFG", "vdd_scale": 0.9, "variation": "grand"},
+        # Fixed (nominal) TR dependency values. When the TR Grand MC job exists at
+        # the same condition, its first MC sample (no variation) supplies the fixed
+        # values and no separate fixed job is generated.
         "tr_fixed_dependency": {"enabled": True},
+        # MC variations generated per deck for the normal Temp/VOP dependency.
+        # Fixed tr/snmr_iread dependency jobs are generated only when "grand" is absent.
+        "dependency_variations": {
+            "tr": ["global", "local", "grand"],
+            "snmr_iread": ["global", "local", "grand"],
+            "bwrm": ["local", "grand"],
+        },
     },
     "corner_spec": {
         "corners": ["TT", "FF", "SS", "FS", "SF", "FFG", "SSG", "FSG", "SFG", "FFPG", "SSPG"],

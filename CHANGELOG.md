@@ -1,3 +1,16 @@
+# SRAM Comparison v1.2.5 — TR/SNMR/BWRM job set
+
+- **Fixed dependency from Grand MC (TR, SNMR/Iread):** the first MC sample of the Grand dependency job carries no variation, so it supplies the fixed values. Separate `tr`/`snmr_iread` `fixed_dependency` jobs are no longer generated. KPI rows keep `purpose=fixed_dependency`, category `Fixed`, statistic `fixed`; `source_measure` ends in `@mc_first`.
+- **Fallback:** if `grand` is removed from `simulation.dependency_variations.<deck>`, the dedicated non-MC fixed job is generated again (same run IDs as before).
+- **Parser:** MC summary parsing also stores the first data row as statistic `nominal`. Parser cache version bumped, so existing runs are re-parsed once (no re-simulation).
+- **Special TR point:** TT / reference temp / reference VOP now includes Global and Local in addition to Grand (special scope; `mismatch_tt` jobs when TT is not a dependency corner).
+- **New `worst_margin_temp_low_v`:** `snmr_iread`, Grand, SFG, VOP×0.9, at each `simulation.temperature.points` (default -40/25/125/150). In ALL/Margin/Special and shown in `temperature_report.csv`. Config: `simulation.worst_margin_temperature`.
+- **BWRM:** Local added next to Grand for the dependency and low-V temperature jobs. BWRM mean is now computed for Local/Grand (previously only for Global, which was never generated, so BWRM dependency KPIs were empty). Config: `simulation.dependency_variations.bwrm`, `simulation.margin_temperature.variations.bwrm`.
+- **SNMR:** no longer taken from Global MC. SNMR mean comes from Local/Grand jobs (category `Local`/`Grand`). Global `snmr_iread` jobs remain for Iread sigma. Special low-V SNMR/BWRM rows now use the Grand category.
+- Job count per model x cell with the bundled YAML: ALL 156 -> 151, Device 52 -> 39, Margin 91 -> 99, Special 27 -> 37. Corner Spec unchanged.
+
+---
+
 # SRAM Comparison v1.2.4 — Job generation update
 
 - Replaced `src/sram_comparison/job_generator.py` with the user-provided implementation.
