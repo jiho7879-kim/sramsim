@@ -7,4 +7,5 @@
 - `src/sram_comparison/report_writer.py`, `review_reports.py`, `gui/plot_data.py` — include `worst_margin_temp_low_v` purpose.
 - `tests/test_grand_fixed_v125.py` — new; `tests/test_fixed_cell_dependency_v120.py`, `tests/test_all_collection_v122.py` — fixed-job tests now use the no-Grand fallback.
 - `src/sram_comparison/__init__.py` — version 1.2.5.
+- `docs/mode_outputs.md` — per-mode outputs document updated for v1.2.5 (renamed from `docs/mode_outputs_v1.2.4.md`).
 - `CHANGELOG.md`, `CHANGED_FILES.md`, `TEST_REPORT.md`, `SHA256_MANIFEST.json` — release metadata.
