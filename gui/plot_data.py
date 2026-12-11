@@ -12,7 +12,7 @@ from typing import Any
 
 from sram_comparison.kpi_registry import display_scale, gap_type
 
-PLOT_PURPOSES = {'dependency', 'fixed_dependency', 'margin_temp_low_v', 'mismatch_tt', 'corner_spec'}
+PLOT_PURPOSES = {'dependency', 'fixed_dependency', 'margin_temp_low_v', 'worst_margin_temp_low_v', 'mismatch_tt', 'corner_spec'}
 
 
 def build_plot_catalog(filename: str) -> dict[str, Any]:

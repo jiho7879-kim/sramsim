@@ -70,14 +70,31 @@ def run_mean(parsed: ParsedRun, measure: str) -> float:
 def run_fixed(parsed: ParsedRun, measure: str) -> float:
     return fixed(parsed.measures.get(measure, []))
 
+
+def run_nominal(parsed: ParsedRun, measure: str) -> float:
+    """First MC sample (no variation) of an MC run; equals the fixed run value."""
+    v = _prime_stat(parsed, measure, "nominal")
+    if math.isfinite(v):
+        return v
+    values = parsed.measures.get(measure, [])
+    if values and isinstance(values[0], (int, float)) and math.isfinite(values[0]):
+        return float(values[0])
+    return math.nan
+
+
+def _fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:
+    from .job_generator import fixed_from_grand
+    return fixed_from_grand(cfg, deck)
+
+
 def _record(run: ParsedRun, item: str, device: str, category: str, statistic: str,
-            value: float, unit_si: str, source: str) -> KPIRecord:
+            value: float, unit_si: str, source: str, purpose: str | None = None) -> KPIRecord:
     j = run.job
     return KPIRecord(
         model_key=j.model_key, model_name=j.model_name, cell=j.cell,
         item=item, device=device, category=category, statistic=statistic,
         corner=j.corner, temp=j.temp, vop=j.vop, value_si=value,
-        unit_si=unit_si, source_measure=source, purpose=j.purpose,
+        unit_si=unit_si, source_measure=source, purpose=purpose or j.purpose,
         pdk_node=j.pdk_node, pdk_platform=j.pdk_platform, pdk_version=j.pdk_version,
         pdk_full_version=j.pdk_full_version, pdk_status=j.pdk_status,
     )
@@ -133,6 +150,18 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                     for dev, meas in devices.items():
                         unit = item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vtmm") else "ratio")
                         out.append(_record(parsed, item, dev, "Grand", "sigma", run_sigma(parsed, meas, ddof), unit, meas))
+            # Fixed dependency values from the Grand MC first sample (no variation).
+            if (j.purpose == "dependency" and j.variation == "grand" and _fixed_from_grand(cfg, "tr")
+                    and bool(cfg.get("simulation", {}).get("tr_fixed_dependency", {}).get("enabled", True))):
+                for item, devices in TR_MAP.items():
+                    for dev, meas in devices.items():
+                        out.append(_record(parsed, item, dev, "Fixed", "fixed", run_nominal(parsed, meas),
+                                           (item_definition(item).unit_si if item_definition(item) else ("V" if item.startswith("Vt") else "A")),
+                                           f"{meas}@mc_first", purpose="fixed_dependency"))
+                for item, devices in TR_FIXED_EXTRA_MAP.items():
+                    for dev, meas in devices.items():
+                        out.append(_record(parsed, item, dev, "Fixed", "fixed", run_nominal(parsed, meas), "A",
+                                           f"{meas}@mc_first", purpose="fixed_dependency"))
 
     elif j.deck == "snmr_iread":
         meas = CELL_MEASURES["Iread"]
@@ -164,19 +193,25 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
         else:
             out.append(_record(parsed, "Iread", "CELL", j.variation.capitalize(), "sigma",
                                abs(run_sigma(parsed, meas, ddof)), "A", meas))
-            if j.variation == "global":
+            # SNMR comes from Local/Grand MC; Global is used for Iread only.
+            if j.variation in {"local", "grand"}:
                 meas2 = CELL_MEASURES["SNMR"]
-                out.append(_record(parsed, "SNMR", "CELL", "Global", "mean",
+                out.append(_record(parsed, "SNMR", "CELL", j.variation.capitalize(), "mean",
                                    run_mean(parsed, meas2), "V", meas2))
+            # Fixed Iread dependency from the Grand MC first sample (no variation).
+            if j.purpose == "dependency" and j.variation == "grand" and _fixed_from_grand(cfg, "snmr_iread"):
+                out.append(_record(parsed, "Iread", "CELL", "Fixed", "fixed",
+                                   abs(run_nominal(parsed, meas)), "A", f"{meas}@mc_first",
+                                   purpose="fixed_dependency"))
 
     elif j.deck == "bwrm" and j.purpose == "corner_spec" and j.variation == "grand":
         meas = CELL_MEASURES["BWRM"]
         out.append(_record(parsed, "BWRM", "CELL", CATEGORY_MARGIN, "Grand Mean", run_mean(parsed, meas), "V", meas))
         out.append(_record(parsed, "BWRM", "CELL", CATEGORY_MARGIN, "Grand 1sigma", run_sigma(parsed, meas, ddof), "V", meas))
 
-    elif j.deck == "bwrm" and j.variation == "global":
+    elif j.deck == "bwrm" and j.purpose != "corner_spec" and j.mc_enabled:
         meas = CELL_MEASURES["BWRM"]
-        out.append(_record(parsed, "BWRM", "CELL", "Global", "mean",
+        out.append(_record(parsed, "BWRM", "CELL", j.variation.capitalize(), "mean",
                            run_mean(parsed, meas), "V", meas))
 
     elif j.deck == "retention" and j.purpose == "corner_spec":
@@ -229,10 +264,14 @@ def expected_measures_for_job(job) -> list[str]:
             names.extend(m for devices in TR_FIXED_EXTRA_MAP.values() for m in devices.values())
         elif (job.purpose == "corner_spec" and job.variation == "grand") or (job.corner == "TT" and job.variation == "grand"):
             names.extend(m for devices in MISMATCH_MAP.values() for m in devices.values())
+        if job.purpose == "dependency" and job.variation == "grand":
+            # Grand also supplies fixed leakage values through its first MC sample.
+            names.extend(m for devices in TR_FIXED_EXTRA_MAP.values() for m in devices.values())
         return sorted(set(names))
     if job.deck == "snmr_iread":
         names = [CELL_MEASURES["Iread"]]
-        if (job.purpose == "dependency" and job.variation == "global") or (job.purpose == "corner_spec" and job.variation == "grand"):
+        if (job.mc_enabled and job.purpose not in {"corner_spec", "iread_summary_sigma"}
+                and job.variation in {"local", "grand"}) or (job.purpose == "corner_spec" and job.variation == "grand"):
             names.append(CELL_MEASURES["SNMR"])
         return names
     if job.deck == "bwrm":
@@ -313,7 +352,7 @@ def add_derived_special(records: list[KPIRecord], cfg: dict[str, Any]) -> list[K
         ))
 
     # Special low-V SNMR/BWRM rows. Source data comes from the dedicated
-    # 0.9*VOP temperature-dependency global MC jobs.
+    # 0.9*VOP temperature-dependency Grand MC jobs.
     snmr_sp = cfg.get("special_kpi", {}).get("snmr_low_v", {})
     bwrm_sp = cfg.get("special_kpi", {}).get("bwrm_low_v", {})
     vref = float(cfg["simulation"]["vop"]["reference"])
@@ -325,7 +364,7 @@ def add_derived_special(records: list[KPIRecord], cfg: dict[str, Any]) -> list[K
     bwrm_vop = vref * float(bwrm_sp.get("vdd_scale", 0.9))
 
     for r in records:
-        if r.purpose != "margin_temp_low_v" or r.category != "Global":
+        if r.purpose != "margin_temp_low_v" or r.category != "Grand":
             continue
         if (r.item == "SNMR" and r.corner == snmr_corner
                 and any(abs(r.temp - t) < 1e-12 for t in snmr_temps)

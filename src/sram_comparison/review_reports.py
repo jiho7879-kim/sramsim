@@ -218,7 +218,7 @@ def write_dependency_trend_alerts(
     direction; each measured curve establishes its own dominant tendency.
     Missing / nonfinite points cannot be filled or treated as zeros.
     """
-    allowed_purposes = {"dependency", "fixed_dependency", "margin_temp_low_v", "corner_spec"}
+    allowed_purposes = {"dependency", "fixed_dependency", "margin_temp_low_v", "worst_margin_temp_low_v", "corner_spec"}
     rows: list[dict[str, Any]] = []
     for axis in ("Temperature", "VDD"):
         groups: dict[tuple, dict[float, float]] = defaultdict(dict)

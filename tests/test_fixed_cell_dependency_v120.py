@@ -31,8 +31,18 @@ class FixedCellDependencyTests(unittest.TestCase):
         self.cfg['corner_spec']['temperature'] = 25
         self.cfg['corner_spec']['vop'] = 0.75
 
+    def _without_grand(self):
+        # v1.2.5: fixed tr/snmr_iread dependency jobs exist only without Grand MC.
+        self.cfg['simulation']['dependency_variations'] = {
+            'tr': ['global', 'local'], 'snmr_iread': ['global', 'local'], 'bwrm': ['local', 'grand']}
+
     def test_scope_and_unique_points(self):
         expected = {(-40,.75),(25,.75),(125,.75),(25,.6),(25,.9)}
+        for scope in ['all','margin']:
+            jobs = generate_jobs(self.cfg, scope)
+            self.assertFalse([j for j in jobs if j.purpose=='fixed_dependency' and j.deck=='snmr_iread'])
+            self.assertEqual(len([j for j in jobs if j.purpose=='fixed_dependency' and j.deck=='isb']), 20)
+        self._without_grand()
         for scope in ['all','margin']:
             jobs = generate_jobs(self.cfg, scope)
             selected = [j for j in jobs if j.purpose=='fixed_dependency' and j.deck in {'snmr_iread','isb'}]
@@ -46,11 +56,12 @@ class FixedCellDependencyTests(unittest.TestCase):
                 for corner in ['TT','SSG']:
                     for deck in ['snmr_iread','isb']:
                         self.assertEqual({(j.temp,j.vop) for j in selected if (j.model_key,j.corner,j.deck)==(model,corner,deck)},expected)
-            self.assertEqual({j.variation for j in jobs if j.deck=='snmr_iread' and j.purpose=='dependency'}, {'global','local','grand'})
+            self.assertEqual({j.variation for j in jobs if j.deck=='snmr_iread' and j.purpose=='dependency'}, {'global','local'})
         for scope in ['device','special','corner_spec','corner_spec_full_temp']:
             self.assertFalse(any(j.purpose=='fixed_dependency' and j.deck in {'snmr_iread','isb'} for j in generate_jobs(self.cfg,scope)))
 
     def test_fixed_values_and_missing_measure(self):
+        self._without_grand()
         jobs = [j for j in generate_jobs(self.cfg,'margin') if j.purpose=='fixed_dependency']
         for deck,item,measure,value,expected in [('snmr_iread','Iread','snmr_iread_mot',-2.5e-5,2.5e-5),('isb','Istby','isb',7.5e-12,7.5e-12)]:
             job = next(j for j in jobs if j.deck==deck)
@@ -63,6 +74,7 @@ class FixedCellDependencyTests(unittest.TestCase):
             self.assertTrue(math.isnan(calculate_run_kpis(ParsedRun(job,{}, {}, []),self.cfg)[0].value_si))
 
     def test_pipeline_reports_and_raw_si(self):
+        self._without_grand()
         # Synthetic PrimeSim measurement table fixtures; no simulator submission.
         for j in generate_jobs(self.cfg,'margin'):
             if j.purpose != 'fixed_dependency':
@@ -92,6 +104,7 @@ class FixedCellDependencyTests(unittest.TestCase):
         self.assertTrue(all(r['unit_si']=='A' for r in raw if r['purpose']=='fixed_dependency'))
 
     def test_leakage_registry_and_reports(self):
+        self._without_grand()
         for item in [*TR_LEAKAGE_MEASURES,'Leakage_Worst','Istby']:
             self.assertEqual(display_scale(item),(1e12,'pA'))
         for item in ['Iread','Iwrite','Idsat','Idlin']:
@@ -119,6 +132,7 @@ class FixedCellDependencyTests(unittest.TestCase):
         self.assertEqual(r['Unit'],'pA')
 
     def test_equivalent_fixed_inputs_keep_fingerprint(self):
+        self._without_grand()
         for deck,summary_purpose in [('snmr_iread','iread_summary_nominal'),('isb','isb_summary')]:
             jobs=generate_jobs(self.cfg,'all')
             common=lambda j: j.model_key=='model_A' and j.corner=='TT' and j.temp==25 and j.vop==.75 and j.deck==deck
