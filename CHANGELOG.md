@@ -1,3 +1,13 @@
+# SRAM Comparison v1.2.11 — Run any subset of cells
+
+- **Cell subset:** a profile may list any cells under `cells` (one or several, any combination such as HD only or HD+HC). Only those cells are simulated in every mode. Before, removing ULL from `cells` stopped config loading with `special_kpi.retention.cell_vop references unknown cell: ULL`, because the bundled `cell_vop: {ULL: 0.50}` was still present.
+- Per-cell settings for cells not under `cells` are now ignored instead of failing: `special_kpi.retention.cell_vop`, `summary_kpi.cv_i.capacitance_ff`, `models.<key>.cell_overrides`. The ULL retention voltage (0.50 V) applies only when ULL is configured. A bad voltage for a configured cell is still a config error.
+- **precheck:** new WARN `Settings for unconfigured cells` lists those ignored entries (so a misspelling like `cell_vop: {UL: 0.50}` stays visible). `REPLACE_` values inside them (e.g. `capacitance_ff.ULL: REPLACE_FF`) no longer trigger the leftover `REPLACE_` ERROR.
+- **Downstream audit:** reports (all 6 scopes), review/diagnostics files, precheck, history DB commands and GUI profile save were run with HD+HC, HD, ULL and HC+ULL profiles; no other step depends on a specific cell. The only failure was the config check above (it also blocked GUI Save of an HD/HC profile).
+- Job counts for the bundled 3-cell YAML are unchanged.
+
+---
+
 # SRAM Comparison v1.2.10 — Low-V SNMR sigma, stricter precheck, code cleanup
 
 - **Low-V SNMR Local:** `margin_temp_low_v` (TT) and `worst_margin_temp_low_v` (FSG only) now also run a Local `snmr_iread` job at -40/25/125/150C, VOP×0.9, so SNMR has a Local sigma next to the Grand mean. TT Local also gives Iread Local sigma; FSG Local gives only SNMR. SSG/SFG stay Grand only. Config: `simulation.margin_temperature.variations.snmr_iread` and `worst_margin_temperature.snmr_variations` (default local, grand). Bundled YAML: ALL 984 → 1032 (1014 submitted), Margin 672 → 720, Special 306 → 354.
