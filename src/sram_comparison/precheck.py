@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .config import configured_model_keys, is_comparison_mode, unconfigured_fields
+from .config import configured_model_keys, is_comparison_mode, unconfigured_fields, unused_cell_entries
 from .deck_builder import TEMPLATE_FILES, _placeholder_values
 from .job_generator import generate_jobs, normalize_job_scope
 from .kpi_registry import REGISTRY_VERSION, CORNER_SPEC_GROUPS, pending_items
@@ -89,7 +89,17 @@ def run_precheck(
         add("Configuration", "Runnable core fields", "PASS", "PrimeSim version/model libraries/device models configured")
     for issue in soft_issues:
         add("Configuration", issue, "WARN", "Optional/derived KPI input is not configured")
-    leftover = [p for p in _replace_markers(cfg) if p not in issues]
+    # Per-cell settings for cells that are not configured (e.g. ULL entries in
+    # an HD/HC-only profile) are ignored by the run, so they are not errors.
+    unused = unused_cell_entries(cfg)
+    if unused:
+        add("Configuration", "Settings for unconfigured cells", "WARN",
+            "Ignored (cell not under cells): " + ", ".join(unused))
+
+    def _in_unused(path: str) -> bool:
+        return any(path == u or path.startswith(u + ".") for u in unused)
+
+    leftover = [p for p in _replace_markers(cfg) if p not in issues and not _in_unused(p)]
     if leftover:
         add("Configuration", "Leftover REPLACE_ values", "ERROR", ", ".join(leftover[:30]))
     else:

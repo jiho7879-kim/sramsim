@@ -1,6 +1,6 @@
 # sramsim 모드별 생성물 정리 (v1.2.10)
 
-2026-12-11 갱신 (v1.2.10) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
+2026-12-17 갱신 (v1.2.11) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
 
 ## 기준
 
@@ -96,6 +96,9 @@ v1.2.8부터 모드 폴더 안을 용도별로 나눕니다. 리포트는 그 �
 | Library corners | 모델별 .lib 파일에 `.lib <코너>` 섹션이 job에서 쓰는 코너마다 있는지 확인. 없으면 ERROR. .lib 파일을 읽을 수 없으면 건너뜀 |
 | Leftover REPLACE\_ values | YAML 어디든 `REPLACE_`로 시작하는 값이 남아 있으면 ERROR (기존 미설정 항목 검사에서 이미 잡은 것은 제외) |
 | Monte Carlo / Variation names | job의 variation(global/local/grand)이 YAML `variation`에 정의돼 있지 않으면 ERROR |
+| Settings for unconfigured cells (v1.2.11) | cells에 없는 셀의 셀별 설정(retention cell\_vop, cv\_i capacitance\_ff, models.\<key>.cell\_overrides)은 무시하고 WARN으로 목록만 표시. 그 안의 REPLACE\_ 값은 Leftover ERROR에서 제외. 오타(예: UL) 확인용 |
+
+v1.2.11부터 cells에는 셀을 1개든 여러 개든 원하는 조합(HD만, HD+HC 등)으로 넣을 수 있고, 모든 모드가 넣은 셀만 돌립니다. ULL 전용 retention 전압(cell\_vop ULL 0.50V)은 ULL이 cells에 있을 때만 쓰입니다. 이전에는 ULL을 빼면 설정 로드에서 `cell_vop references unknown cell: ULL` 에러가 났습니다.
 
 ## Job별로 나오는 KPI와 발견 사항
 

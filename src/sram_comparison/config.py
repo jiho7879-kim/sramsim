@@ -258,14 +258,17 @@ def validate_config(cfg: dict[str, Any]) -> None:
     workers = int(cfg.get("submission", {}).get("max_workers", 8))
     if workers < 1:
         raise ValueError("submission.max_workers must be >= 1")
-    # Guard against silent misspellings (e.g. cell_vop: {UL: 0.50}).
+    # Only the cells listed under `cells` are simulated. Per-cell entries for
+    # other cells (e.g. cell_vop: {ULL: 0.50} in an HD/HC-only profile) are
+    # ignored here and reported as a precheck WARN by unused_cell_entries(),
+    # so a misspelling (cell_vop: {UL: 0.50}) is still visible.
     retention_cfg = cfg.get("special_kpi", {}).get("retention", {})
-    per_cell_vop = retention_cfg.get("cell_vop", {})
+    per_cell_vop = retention_cfg.get("cell_vop") or {}
     if not isinstance(per_cell_vop, dict):
         raise ValueError("special_kpi.retention.cell_vop must be a mapping of cell names to VOP values")
     for cell_name, value in per_cell_vop.items():
         if cell_name not in cfg["cells"]:
-            raise ValueError(f"special_kpi.retention.cell_vop references unknown cell: {cell_name}")
+            continue
         try:
             vop_value = float(value)
         except (TypeError, ValueError) as exc:
@@ -306,6 +309,27 @@ def validate_config(cfg: dict[str, Any]) -> None:
         raise ValueError("summary_kpi.vtmm.source must be 'sat' or 'lin'")
 
 
+def unused_cell_entries(cfg: dict[str, Any]) -> list[str]:
+    """Config paths of per-cell settings whose cell is not listed under `cells`.
+
+    These entries are ignored by the engine (the run covers exactly the
+    configured cells); precheck reports them so typos stay visible.
+    """
+    cells = set(cfg.get("cells") or {})
+    found: list[str] = []
+
+    def scan(prefix: str, mapping: Any) -> None:
+        if isinstance(mapping, dict):
+            found.extend(f"{prefix}.{name}" for name in mapping if name not in cells)
+
+    scan("special_kpi.retention.cell_vop", cfg.get("special_kpi", {}).get("retention", {}).get("cell_vop"))
+    scan("summary_kpi.cv_i.capacitance_ff", cfg.get("summary_kpi", {}).get("cv_i", {}).get("capacitance_ff"))
+    for model_key, model in (cfg.get("models") or {}).items():
+        if isinstance(model, dict):
+            scan(f"models.{model_key}.cell_overrides", model.get("cell_overrides"))
+    return found
+
+
 def effective_cell_cfg(cfg: dict[str, Any], model_key: str, cell_name: str) -> dict[str, Any]:
     cell = deepcopy(cfg["cells"][cell_name])
     overrides = cfg["models"][model_key].get("cell_overrides", {}).get(cell_name, {})
@@ -321,7 +345,7 @@ def retention_vop_for_cell(cfg: dict[str, Any], cell_name: str, *, corner_spec: 
     """
     retention_cfg = cfg.get("special_kpi", {}).get("retention", {})
     overrides = retention_cfg.get("cell_vop", {}) or {}
-    if cell_name in overrides:
+    if isinstance(overrides, dict) and cell_name in overrides:
         return float(overrides[cell_name])
     default_vop = retention_cfg.get("vop", 0.52)
     if corner_spec:
