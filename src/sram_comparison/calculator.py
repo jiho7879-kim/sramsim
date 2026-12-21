@@ -94,6 +94,9 @@ def run_median(parsed: ParsedRun, measure: str) -> float:
 # source_measure suffixes of Fixed values read from an MC run.
 MC_FIRST_SUFFIX = "@mc_first"
 MC_MEDIAN_SUFFIX = "@mc_median"
+# Grand median mode only: first-sample companion of a median value. The
+# pipeline moves these into the skew report; they never reach kpi_results.csv.
+MC_FIRST_REF_SUFFIX = "@mc_first_ref"
 
 
 def grand_median_enabled(cfg: dict[str, Any]) -> bool:
@@ -107,8 +110,9 @@ def _fixed_records(parsed: ParsedRun, cfg: dict[str, Any], item: str, device: st
     """Fixed value record(s) of one measure.
 
     Fixed run: its first data row. MC run: the first sample (no variation,
-    equals the fixed run). Grand median mode: the MC median, followed by a
-    companion first-sample record (source `...@mc_first`) that the pipeline
+    equals the fixed run). Grand median mode (corners other than
+    grand_median.fixed_corners, default TT): the MC median, followed by a
+    companion first-sample record (source `...@mc_first_ref`) that the pipeline
     moves into the skew report instead of kpi_results.csv.
     """
     def conv(v: float) -> float:
@@ -118,11 +122,17 @@ def _fixed_records(parsed: ParsedRun, cfg: dict[str, Any], item: str, device: st
         return [_record(parsed, item, device, category, statistic, conv(run_fixed(parsed, meas)), unit, meas, purpose)]
     first = _record(parsed, item, device, category, statistic, conv(run_nominal(parsed, meas)), unit,
                     f"{meas}{MC_FIRST_SUFFIX}", purpose)
-    if not grand_median_enabled(cfg):
+    if not grand_median_enabled(cfg) or not _uses_grand_median(cfg, parsed.job.corner):
         return [first]
     median = _record(parsed, item, device, category, statistic, conv(run_median(parsed, meas)), unit,
                      f"{meas}{MC_MEDIAN_SUFFIX}", purpose)
+    first.source_measure = f"{meas}{MC_FIRST_REF_SUFFIX}"
     return [median, first]
+
+
+def _uses_grand_median(cfg: dict[str, Any], corner: str) -> bool:
+    from .job_generator import uses_grand_median
+    return uses_grand_median(cfg, corner)
 
 
 def _fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:

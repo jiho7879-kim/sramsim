@@ -36,7 +36,8 @@ class JobsTabMixin:
         selection.addWidget(self.scope_box, 1)
         self.grand_median_box = QCheckBox("Grand median")
         self.grand_median_box.setToolTip(
-            "Run every fixed (MC=1) job as Grand MC and report Fixed values as the Grand MC median.\n"
+            "TT stays fixed. Fixed (MC=1) jobs of every other corner run as Grand MC and their Fixed values\n"
+            "are the Grand MC median (Global/Local sigma jobs unchanged).\n"
             "Results go to results/<profile>/<scope>_grand_median/ with reports/grand_median_skew.csv.")
         self.grand_median_box.toggled.connect(
             lambda _: self._refresh_jobs() if self.pages.tabText(self.pages.currentIndex()) == 'Jobs & Execution' else None)

@@ -103,6 +103,11 @@ DEFAULTS: dict[str, Any] = {
         "vop": 0.75,
         "retention_vop": 0.52,
     },
+    # Grand median option: corners listed here keep their fixed jobs and
+    # first-sample Fixed values; every other corner runs Grand MC median.
+    "grand_median": {
+        "fixed_corners": ["TT"],
+    },
     "variation": {
         "global": {"mc_global": 1, "local_rdf": 0, "local_geo": 0},
         "local": {"mc_global": 0, "local_rdf": 1, "local_geo": 1},

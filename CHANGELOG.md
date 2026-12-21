@@ -1,3 +1,14 @@
+# SRAM Comparison v1.2.13 — Grand median: TT stays fixed, medians always filled
+
+- **TT stays fixed:** in `<scope>_grand_median`, corners listed in `grand_median.fixed_corners` (default `[TT]`) keep their fixed jobs and first-sample Fixed values exactly as in the normal mode. Only the other corners run their fixed jobs as Grand MC and take Fixed values from the Grand MC median (including Fixed values that already came from existing Grand jobs, e.g. SSG/SFG Iread center, corner spec Device DC). Global/Local sigma jobs are unchanged.
+- **Reports filled:** v1.2.12 left Grand median values empty when the PrimeSim MC output had no median row, so kpi_summary, special_points, corner_spec and dependency reports lost those rows. Missing medians are now computed once from all MC samples and kept in the parse cache.
+- Skew-report companions now use `source_measure` `...@mc_first_ref` and never reach kpi_results.csv (needed so TT first-sample Fixed values stay in kpi_results.csv).
+- `reports/grand_median_skew.csv` lists only median-based (non-TT) values.
+- Bundled YAML job counts per grand median scope are unchanged; fixed jobs left (TT): all 114, margin 78, special 42, corner_spec 18, full temp 72. New run IDs vs normal modes: all 42, special 42, corner_spec 180, full temp 720, device/margin 0.
+- `docs/mode_outputs.md` updated.
+
+---
+
 # SRAM Comparison v1.2.12 — Grand median option for every mode
 
 - **Grand median:** any scope can run as `<scope>_grand_median` (CLI `--scope corner_spec_grand_median` or `--scope corner_spec --grand-median`, interactive menu 13, GUI Jobs tab **Grand median** checkbox). For model work where the fixed corner and the MC distribution are skewed.

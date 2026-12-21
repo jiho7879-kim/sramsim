@@ -225,7 +225,7 @@ _SCOPE_LABELS = {
 def _scope_label(scope: str) -> str:
     base, grand_median = split_job_scope(scope)
     label = _SCOPE_LABELS[base]
-    return f"{label} + Grand median (Fixed = Grand MC median)" if grand_median else label
+    return f"{label} + Grand median (non-TT Fixed = Grand MC median)" if grand_median else label
 
 
 def _choose_scope(*, input_fn: Callable[[str], str] = input, default: str = "all",
@@ -345,7 +345,7 @@ def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
         print(" 10. Change YAML profile")
         print(" 11. Diagnose parsing")
         print(" 12. Pre-check configuration/decks")
-        print(" 13. Full flow - Grand median (every fixed job as Grand MC, Fixed = median)")
+        print(" 13. Full flow - Grand median (TT fixed; other corners Grand MC median)")
         print("  0. Exit")
         choice = input_fn("Select menu [0-13]: ").strip()
 
@@ -429,7 +429,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--profile", default=None, help="profile filename/stem/name to select without interactive prompt")
     p.add_argument("--scope", default="all", choices=list(all_job_scopes()),
                    help="job subset for plan/build/run/parse/report (default: all); "
-                        "<scope>_grand_median = same scope with every fixed job as Grand MC median")
+                        "<scope>_grand_median = same scope, non-TT fixed jobs as Grand MC median (TT stays fixed)")
     p.add_argument("--grand-median", action="store_true",
                    help="run the selected --scope in grand median mode (same as --scope <scope>_grand_median)")
     p.add_argument("--force", action="store_true", help="overwrite init profile or rerun successful PrimeSim jobs")

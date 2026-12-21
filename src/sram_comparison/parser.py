@@ -351,6 +351,33 @@ def write_run_raw(parsed: ParsedRun, run_dir: Path) -> Path:
 PARSER_CACHE_VERSION = "2026.12.11-summary-nominal-v2"
 
 
+def missing_medians(parsed: ParsedRun) -> bool:
+    """True when an MC summary parse has no `med` value for some measure."""
+    return bool(parsed.statistics) and any("med" not in v for v in parsed.statistics.values())
+
+
+def add_sample_medians(parsed: ParsedRun, run_dir: Path) -> int:
+    """Fill missing `med` statistics from every MC sample of the run.
+
+    PrimeSim output without a median row would otherwise leave Grand median
+    values empty. Reads the full sample table once; returns how many
+    measures got a median.
+    """
+    import statistics as _stats
+    values: dict[str, list[float]] = {}
+    for path in _measurement_candidates(parsed.job, run_dir):
+        for row in _parse_table_file(path):
+            for name, value in row.items():
+                if name in parsed.statistics and isinstance(value, (int, float)) and math.isfinite(value):
+                    values.setdefault(name, []).append(float(value))
+    added = 0
+    for name, stats in parsed.statistics.items():
+        if "med" not in stats and values.get(name):
+            stats["med"] = float(_stats.median(values[name]))
+            added += 1
+    return added
+
+
 def parse_source_signature(job: Job, run_dir: Path) -> list[dict[str, int | str]]:
     """Return a cheap signature for files that can affect parsing of one run.
 
