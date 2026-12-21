@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
-from .calculator import add_derived_special, calculate_run_kpis, expected_measures_for_job
+from .calculator import (MC_FIRST_SUFFIX, MC_MEDIAN_SUFFIX, add_derived_special, calculate_run_kpis,
+                         expected_measures_for_job)
 from .deck_builder import build_all
-from .job_generator import generate_jobs, normalize_job_scope
+from .job_generator import generate_jobs, normalize_job_scope, split_job_scope
 from .output_layout import output_path
 from .models import KPIRecord, ParsedRun
 from .parser import (PARSER_CACHE_VERSION, parse_run, parse_source_signature, write_run_raw)
@@ -101,6 +102,9 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
     scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
     ensure_workspace(cfg, scope)
     jobs = generate_jobs(cfg, scope=scope)
+    grand_median = split_job_scope(scope)[1]
+    # Calculator switch: Fixed values from the Grand MC median (not the first sample).
+    calc_cfg = dict(cfg, _grand_median=True) if grand_median else cfg
     rr = runs_root(cfg)
     parse_cfg = cfg.get("parsing", {})
     mode = str(parse_cfg.get("mode", "summary"))
@@ -181,7 +185,7 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
         reused_from = ""
         if isinstance(reuse_block, dict) and reuse_block.get("reused"):
             reused_from = str(reuse_block.get("source_run_id") or "")
-        run_kpis = calculate_run_kpis(parsed, cfg)
+        run_kpis = calculate_run_kpis(parsed, calc_cfg)
         finite_count = sum(math.isfinite(r.value_si) for r in run_kpis)
         expected = set(expected_measures_for_job(job))
         available = set(parsed.measures) | set(parsed.statistics)
@@ -243,6 +247,13 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
                 index_rows.append(row)
                 kpis.extend(run_kpis)
 
+    first_samples: list[KPIRecord] = []
+    if grand_median:
+        # First-sample companions only feed the skew report.
+        first_samples = [r for r in kpis if r.source_measure.endswith(MC_FIRST_SUFFIX)]
+        kpis = [r for r in kpis if not r.source_measure.endswith(MC_FIRST_SUFFIX)]
+    # Before derived rows, which copy a median source (e.g. Iread_Center).
+    skew_rows = grand_median_skew_rows(kpis, first_samples) if grand_median else []
     kpis = add_derived_special(kpis, cfg)
     # Derived KPIRecord instances may be constructed without Job context.
     # Attach the same provenance from the configured model for every row.
@@ -286,11 +297,55 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
         print(f"[warning] Some runs did not yield complete finite KPIs. "
               f"Inspect {results / 'raw_results_index.csv'} before importing or comparing results.", flush=True)
     write_kpi_csv(results / "kpi_results.csv", kpis, archive_dir=report_archive_dir(cfg, scope))
+    if grand_median:
+        write_csv(output_path(results, "grand_median_skew"), GRAND_MEDIAN_SKEW_FIELDS, skew_rows,
+                  archive_dir=report_archive_dir(cfg, scope))
+        print(f"Grand median skew rows: {len(skew_rows)} -> {output_path(results, 'grand_median_skew')}", flush=True)
     if cache_allowed:
         hits = sum(1 for row in index_rows if row["cache_status"] == "HIT")
         misses = sum(1 for row in index_rows if row["cache_status"] == "MISS")
         print(f"Incremental parse cache: {hits} hit(s), {misses} parsed/updated")
     return kpis
+
+
+GRAND_MEDIAN_SKEW_FIELDS = [
+    "model_key", "model_name", "cell", "item", "device", "category", "statistic", "purpose",
+    "corner", "temp", "vop", "unit_si", "fixed_first_sample", "grand_median",
+    "skew_median_minus_fixed", "skew_pct", "source_measure",
+]
+
+
+def _skew_key(r: KPIRecord) -> tuple:
+    measure = r.source_measure.rsplit("@", 1)[0]
+    return (r.model_key, r.cell, r.item, r.device, r.category, r.statistic, r.purpose,
+            r.corner, float(r.temp), float(r.vop), measure)
+
+
+def grand_median_skew_rows(kpis: list[KPIRecord], first_samples: list[KPIRecord]) -> list[dict[str, Any]]:
+    """Fixed (Grand MC first sample) vs Grand MC median for every Fixed value.
+
+    skew = median - fixed; skew_pct = skew / |fixed| * 100 (empty when fixed is 0/NaN).
+    """
+    firsts = {_skew_key(r): r for r in first_samples}
+    rows: list[dict[str, Any]] = []
+    for r in kpis:
+        if not r.source_measure.endswith(MC_MEDIAN_SUFFIX):
+            continue
+        first = firsts.get(_skew_key(r))
+        fixed = first.value_si if first is not None else math.nan
+        skew = r.value_si - fixed if math.isfinite(fixed) and math.isfinite(r.value_si) else math.nan
+        pct = skew / abs(fixed) * 100.0 if math.isfinite(skew) and fixed != 0 else math.nan
+        rows.append({
+            "model_key": r.model_key, "model_name": r.model_name, "cell": r.cell, "item": r.item,
+            "device": r.device, "category": r.category, "statistic": r.statistic, "purpose": r.purpose,
+            "corner": r.corner, "temp": r.temp, "vop": r.vop, "unit_si": r.unit_si,
+            "fixed_first_sample": fixed, "grand_median": r.value_si,
+            "skew_median_minus_fixed": skew, "skew_pct": pct,
+            "source_measure": r.source_measure.rsplit("@", 1)[0],
+        })
+    rows.sort(key=lambda x: (x["model_key"], x["cell"], x["purpose"], x["item"], x["device"],
+                             x["corner"], x["temp"], x["vop"]))
+    return rows
 
 
 _DEPENDENCY_PURPOSES = {"dependency", "fixed_dependency", "mismatch_tt"}
@@ -336,7 +391,7 @@ def report(cfg: dict[str, Any], kpis: list[KPIRecord] | None = None, scope: str 
     archive = report_archive_dir(cfg, scope)
     wanted = reports_for_jobs(generate_jobs(cfg, scope=scope), cfg)
     if "corner_spec" in wanted:
-        write_corner_spec_reports(results, kpis, cfg, full_temp=(scope == "corner_spec_full_temp"), archive_dir=archive)
+        write_corner_spec_reports(results, kpis, cfg, full_temp=(split_job_scope(scope)[0] == "corner_spec_full_temp"), archive_dir=archive)
     if "temperature" in wanted or "vdd" in wanted:
         write_dependency_reports(results, kpis, cfg, archive_dir=archive,
                                  temperature="temperature" in wanted, vdd="vdd" in wanted)

@@ -53,7 +53,7 @@ class DashboardTabMixin:
         self.dashboard_status.setText('Reading observed job status and KPI results in background…')
         self._dashboard_task=self._start_background(dashboard_snapshot,
             self._dashboard_done,self._dashboard_error,str(self.profile_path),
-            str(self._workspace_path()),str(ROOT),str(self.scope_box.currentData() or 'all'))
+            str(self._workspace_path()),str(ROOT),self._selected_scope())
 
     def _dashboard_done(self, packet: Any) -> None:
         self._dashboard_busy=False

@@ -77,7 +77,7 @@ class MatrixTabMixin:
         self.matrix_summary.setText('Preparing selection in background…')
         self._matrix_task = self._start_background(preview_job_matrix,self._matrix_done,
                 self._matrix_error,str(self.profile_path),str(self._workspace_path()),
-                str(ROOT),str(self.scope_box.currentData()),filters)
+                str(ROOT),self._selected_scope(),filters)
 
     def _matrix_done(self, packet: Any) -> None:
         info = packet[1]

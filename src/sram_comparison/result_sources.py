@@ -5,7 +5,9 @@ import csv
 from pathlib import Path
 from typing import Any
 
-MODES = frozenset({'all','device','margin','special','corner_spec','corner_spec_full_temp'})
+_BASE_MODES = ('all','device','margin','special','corner_spec','corner_spec_full_temp')
+# Grand median results live in results/<profile>/<mode>_grand_median/.
+MODES = frozenset(_BASE_MODES + tuple(f'{m}_grand_median' for m in _BASE_MODES))
 
 
 def scope_from_csv(csv_path: str | Path) -> str:
@@ -18,7 +20,7 @@ def scope_from_csv(csv_path: str | Path) -> str:
     path = Path(csv_path)
     if path.name != 'kpi_results.csv':
         raise ValueError('Expected a file named kpi_results.csv')
-    if path.parent.parent.name == 'modes' and path.parent.name in MODES - {'all'}:
+    if path.parent.parent.name == 'modes' and path.parent.name in frozenset(_BASE_MODES) - {'all'}:
         return path.parent.name
     if path.parent.name in MODES:
         return path.parent.name
@@ -29,7 +31,8 @@ def kpi_candidates(profile_root: Path) -> list[tuple[Path, str]]:
     """Current per-mode files first, then legacy locations."""
     candidates = [(profile_root / mode / 'kpi_results.csv', mode) for mode in sorted(MODES)]
     candidates.append((profile_root / 'kpi_results.csv', 'all'))
-    candidates.extend((profile_root / 'modes' / mode / 'kpi_results.csv', mode) for mode in sorted(MODES - {'all'}))
+    candidates.extend((profile_root / 'modes' / mode / 'kpi_results.csv', mode)
+                      for mode in sorted(frozenset(_BASE_MODES) - {'all'}))
     return candidates
 
 

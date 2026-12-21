@@ -10,7 +10,8 @@ from typing import Callable
 import yaml
 
 from .config import load_config, unconfigured_fields
-from .job_generator import generate_jobs, normalize_job_scope
+from .job_generator import (JOB_SCOPES, all_job_scopes, generate_jobs, normalize_job_scope,
+                            split_job_scope, with_grand_median)
 from .pipeline import build, collect, diagnose_parse, plan, precheck, report, results_root, run
 
 
@@ -221,15 +222,24 @@ _SCOPE_LABELS = {
 }
 
 
-def _choose_scope(*, input_fn: Callable[[str], str] = input, default: str = "all") -> str:
-    scopes = ["all", "device", "margin", "special", "corner_spec", "corner_spec_full_temp"]
+def _scope_label(scope: str) -> str:
+    base, grand_median = split_job_scope(scope)
+    label = _SCOPE_LABELS[base]
+    return f"{label} + Grand median (Fixed = Grand MC median)" if grand_median else label
+
+
+def _choose_scope(*, input_fn: Callable[[str], str] = input, default: str = "all",
+                  grand_median_only: bool = False) -> str:
+    scopes = [with_grand_median(s) for s in JOB_SCOPES] if grand_median_only else list(all_job_scopes())
     default = normalize_job_scope(default)
+    if default not in scopes:
+        default = scopes[0]
     print("Execution scope:")
     for idx, scope in enumerate(scopes, 1):
         flag = " [default]" if scope == default else ""
-        print(f"  {idx}. {_SCOPE_LABELS[scope]}{flag}")
+        print(f"  {idx:2d}. {_scope_label(scope)}{flag}")
     while True:
-        raw = input_fn(f"Select scope [1-{len(scopes)}] (Enter={_SCOPE_LABELS[default]}): ").strip()
+        raw = input_fn(f"Select scope [1-{len(scopes)}] (Enter={_scope_label(default)}): ").strip()
         if not raw:
             return default
         try:
@@ -258,7 +268,7 @@ def _print_job_summary(cfg: dict, scope: str) -> int:
     scope = normalize_job_scope(scope)
     jobs = generate_jobs(cfg, scope=scope)
     c = Counter((j.deck, j.mc_enabled) for j in jobs)
-    print(f"Scope          : {_SCOPE_LABELS[scope]}")
+    print(f"Scope          : {_scope_label(scope)}")
     print(f"Total jobs     : {len(jobs)}")
     for (deck, mc), n in sorted(c.items()):
         print(f"  {deck:12s} {'MC' if mc else 'fixed':5s}: {n}")
@@ -335,8 +345,9 @@ def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
         print(" 10. Change YAML profile")
         print(" 11. Diagnose parsing")
         print(" 12. Pre-check configuration/decks")
+        print(" 13. Full flow - Grand median (every fixed job as Grand MC, Fixed = median)")
         print("  0. Exit")
-        choice = input_fn("Select menu [0-12]: ").strip()
+        choice = input_fn("Select menu [0-13]: ").strip()
 
         if choice == "0":
             print("Exit.")
@@ -344,11 +355,14 @@ def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
         if choice == "10":
             config_path = select_profile()
             continue
-        if choice in {"1", "2", "3", "4", "5", "6"}:
-            scope = {
-                "1": "all", "2": "device", "3": "margin", "4": "special",
-                "5": "corner_spec", "6": "corner_spec_full_temp",
-            }[choice]
+        if choice in {"1", "2", "3", "4", "5", "6", "13"}:
+            if choice == "13":
+                scope = _choose_scope(input_fn=input_fn, default=with_grand_median("all"), grand_median_only=True)
+            else:
+                scope = {
+                    "1": "all", "2": "device", "3": "margin", "4": "special",
+                    "5": "corner_spec", "6": "corner_spec_full_temp",
+                }[choice]
             count = _print_job_summary(cfg, scope)
             if count == 0:
                 print("No jobs in this scope.")
@@ -413,8 +427,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     p.add_argument("--config", default=None, help="explicit YAML path; bypasses profile selection")
     p.add_argument("--profile", default=None, help="profile filename/stem/name to select without interactive prompt")
-    p.add_argument("--scope", default="all", choices=["all", "device", "margin", "special", "corner_spec", "corner_spec_full_temp"],
-                   help="job subset for plan/build/run/parse/report (default: all)")
+    p.add_argument("--scope", default="all", choices=list(all_job_scopes()),
+                   help="job subset for plan/build/run/parse/report (default: all); "
+                        "<scope>_grand_median = same scope with every fixed job as Grand MC median")
+    p.add_argument("--grand-median", action="store_true",
+                   help="run the selected --scope in grand median mode (same as --scope <scope>_grand_median)")
     p.add_argument("--force", action="store_true", help="overwrite init profile or rerun successful PrimeSim jobs")
     p.add_argument("--run-id", action="append", default=[], help="exact generated run ID for run-ids; repeatable")
     p.add_argument("--run-id-file", default=None, help="newline-separated generated run IDs")
@@ -427,6 +444,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--item", default="", help="optional KPI filter for db-compare")
     p.add_argument("--output-csv", default="", help="export db-compare results as CSV")
     args = p.parse_args(raw_argv)
+    if args.grand_median:
+        args.scope = with_grand_median(args.scope)
 
     if args.command == "profiles":
         _print_profiles()

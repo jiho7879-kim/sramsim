@@ -34,6 +34,14 @@ class JobsTabMixin:
         ]:
             self.scope_box.addItem(label, value)
         selection.addWidget(self.scope_box, 1)
+        self.grand_median_box = QCheckBox("Grand median")
+        self.grand_median_box.setToolTip(
+            "Run every fixed (MC=1) job as Grand MC and report Fixed values as the Grand MC median.\n"
+            "Results go to results/<profile>/<scope>_grand_median/ with reports/grand_median_skew.csv.")
+        self.grand_median_box.toggled.connect(
+            lambda _: self._refresh_jobs() if self.pages.tabText(self.pages.currentIndex()) == 'Jobs & Execution' else None)
+        self.grand_median_box.toggled.connect(self._invalidate_matrix_preview)
+        selection.addWidget(self.grand_median_box)
         self.scope_box.currentIndexChanged.connect(
             lambda _: self._refresh_jobs() if self.pages.tabText(self.pages.currentIndex()) == 'Jobs & Execution' else None)
         self.scope_box.currentIndexChanged.connect(self._invalidate_matrix_preview)
@@ -105,6 +113,12 @@ class JobsTabMixin:
         layout.addWidget(self.job_table)
         self.pages.addTab(tab, "Jobs & Execution")
 
+    def _selected_scope(self) -> str:
+        """Scope combo value, with the grand median suffix when that box is checked."""
+        scope = str(self.scope_box.currentData() or "all")
+        box = getattr(self, "grand_median_box", None)
+        return f"{scope}_grand_median" if box is not None and box.isChecked() else scope
+
     def _set_refresh_interval(self, *_: Any) -> None:
         seconds = int(self.refresh_interval_box.currentData() or 0)
         if seconds <= 0:
@@ -123,7 +137,7 @@ class JobsTabMixin:
         if self.profile_path is None:
             return None
         return (str(self.profile_path), str(self._workspace_path()),
-                str(ROOT), str(self.scope_box.currentData()), 500,
+                str(ROOT), self._selected_scope(), 500,
                 str(self.job_state_filter.currentText()), self.job_search.text().strip(),
                 bool(self.live_lsf.isChecked()))
 
@@ -191,7 +205,7 @@ class JobsTabMixin:
             return
         # .lib header stat/open and config validation MUST NOT block Qt.
         request = (str(self.profile_path), str(self._workspace_path()), str(ROOT), command,
-                   str(self.scope_box.currentData()), bool(self.force_box.isChecked()))
+                   self._selected_scope(), bool(self.force_box.isChecked()))
         self._launch_busy = True
         self._launch_request = request
         for button in self.action_buttons:
