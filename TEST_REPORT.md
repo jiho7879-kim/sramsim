@@ -1,10 +1,10 @@
-# v1.2.11 verification
+# v1.2.12 verification
 
-- Full offline regression suite: **90 passed** (new `test_cell_subset_v1211.py`, 9 tests).
-- Reproduced before the fix: loading the bundled YAML with `cells` = HD+HC or HD only failed with `special_kpi.retention.cell_vop references unknown cell: ULL`.
-- After the fix, YAML profiles with HD, HC, ULL, HD+HC, HD+ULL and HD+HC+ULL all load, and every scope (all, device, margin, special, corner_spec, corner_spec_full_temp) plans jobs only for those cells. ULL retention uses 0.50 V only when ULL is configured.
-- Downstream audit with fake PrimeSim outputs for HD+HC, HD, ULL and HC+ULL profiles: `report` in all 6 scopes (kpi_results, reports/, review/, diagnostics/) and the CLI commands plan, precheck, parse-report, diagnose-parse, db-import --all-scopes, db-list, db-sources, db-compare ran without errors; KPI records contain only the configured cells. GUI profile save (`save_yaml_profile`) accepts an HD/HC profile that still has `cell_vop: {ULL: 0.50}` (it failed before for the same reason).
-- Job counts for the bundled 3-cell YAML are unchanged (ALL 1032, Device 234, Margin 720, Special 354, Corner Spec 660, Corner Spec full temp 2640).
-- `python -m compileall -q src gui tests` passed.
+- Full offline regression suite: **95 passed** (new `test_grand_median_v1212.py`, 5 tests).
+- Every base scope vs its `_grand_median` scope (bundled YAML): same job conditions and purposes, no fixed job left, all base Grand MC run IDs kept. Job counts: ALL 1032, Device 234, Margin 720, Special 354, Corner Spec 660, Corner Spec full temp 2640. Run IDs not in any normal mode: all 156, device 0, margin 78, special 84, corner_spec 198, corner_spec_full_temp 792.
+- Calculator: Fixed = PrimeSim `med` (full-sample median fallback); normal modes unchanged (`@mc_first` / fixed run).
+- End-to-end `report` on fake PrimeSim outputs for `corner_spec_grand_median`: kpi_results.csv holds medians only, `reports/grand_median_skew.csv` has fixed/median/skew rows for Iwrite, Iread, Iret, Istby, Vtsat, ...; corner_spec reports written.
+- CLI: `plan --scope corner_spec --grand-median` writes under `results/<profile>/corner_spec_grand_median/`.
+- `python -m py_compile gui/tabs/*.py` passed. GUI not launched (PySide6 not installed here).
 - Run with `PYTHONPATH=src:. python -m unittest discover -s tests -q` (add `QT_QPA_PLATFORM=offscreen` for GUI tests).
-- Not verified here: PrimeSim/LSF execution.
+- Not verified here: PrimeSim/LSF execution and the real PrimeSim `med` row name in a 10k MC output (parser already accepts `med`/`median`).

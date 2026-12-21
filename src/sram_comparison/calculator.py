@@ -82,6 +82,49 @@ def run_nominal(parsed: ParsedRun, measure: str) -> float:
     return math.nan
 
 
+def run_median(parsed: ParsedRun, measure: str) -> float:
+    """MC median: PrimeSim `med` row, else the median of parsed full samples."""
+    v = _prime_stat(parsed, measure, "med")
+    if math.isfinite(v):
+        return v
+    vals = _clean(parsed.measures.get(measure, []))
+    return float(statistics.median(vals)) if vals else math.nan
+
+
+# source_measure suffixes of Fixed values read from an MC run.
+MC_FIRST_SUFFIX = "@mc_first"
+MC_MEDIAN_SUFFIX = "@mc_median"
+
+
+def grand_median_enabled(cfg: dict[str, Any]) -> bool:
+    """True while collecting a grand median mode (set by pipeline.collect)."""
+    return bool(cfg.get("_grand_median"))
+
+
+def _fixed_records(parsed: ParsedRun, cfg: dict[str, Any], item: str, device: str, category: str,
+                   statistic: str, meas: str, unit: str, *, magnitude: bool = False,
+                   purpose: str | None = None) -> list[KPIRecord]:
+    """Fixed value record(s) of one measure.
+
+    Fixed run: its first data row. MC run: the first sample (no variation,
+    equals the fixed run). Grand median mode: the MC median, followed by a
+    companion first-sample record (source `...@mc_first`) that the pipeline
+    moves into the skew report instead of kpi_results.csv.
+    """
+    def conv(v: float) -> float:
+        return abs(v) if magnitude else v
+
+    if not parsed.job.mc_enabled:
+        return [_record(parsed, item, device, category, statistic, conv(run_fixed(parsed, meas)), unit, meas, purpose)]
+    first = _record(parsed, item, device, category, statistic, conv(run_nominal(parsed, meas)), unit,
+                    f"{meas}{MC_FIRST_SUFFIX}", purpose)
+    if not grand_median_enabled(cfg):
+        return [first]
+    median = _record(parsed, item, device, category, statistic, conv(run_median(parsed, meas)), unit,
+                     f"{meas}{MC_MEDIAN_SUFFIX}", purpose)
+    return [median, first]
+
+
 def _fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:
     from .job_generator import fixed_from_grand
     return fixed_from_grand(cfg, deck)
@@ -119,17 +162,14 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
     ddof = int(cfg["simulator"].get("sigma_ddof", 1))
     out: list[KPIRecord] = []
 
+    def add_fixed(item: str, device: str, category: str, statistic: str, meas: str, unit: str,
+                  *, magnitude: bool = False, purpose: str | None = None) -> None:
+        out.extend(_fixed_records(parsed, cfg, item, device, category, statistic, meas, unit,
+                                  magnitude=magnitude, purpose=purpose))
+
     if j.deck == "tr":
         if j.purpose == "corner_spec":
-            if not j.mc_enabled:
-                for item, devices in TR_MAP.items():
-                    for dev, meas in devices.items():
-                        out.append(_record(parsed, item, dev, CATEGORY_DEVICE_DC, "Fixed", run_fixed(parsed, meas),
-                                           _tr_unit(item), meas))
-                for item, devices in TR_FIXED_EXTRA_MAP.items():
-                    for dev, meas in devices.items():
-                        out.append(_record(parsed, item, dev, CATEGORY_LEAKAGE, "Fixed", run_fixed(parsed, meas), "A", meas))
-            else:
+            if j.mc_enabled:
                 stat = f"{j.variation.capitalize()} 1sigma"
                 for item, devices in TR_MAP.items():
                     for dev, meas in devices.items():
@@ -141,27 +181,25 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                             unit = _mismatch_unit(item)
                             out.append(_record(parsed, item, dev, CATEGORY_MISMATCH, "Grand 1sigma",
                                                run_sigma(parsed, meas, ddof), unit, meas))
-                    # Fixed device DC / leakage from the Grand MC first sample (no variation);
-                    # Corner Spec has no separate fixed TR job.
-                    for item, devices in TR_MAP.items():
-                        for dev, meas in devices.items():
-                            out.append(_record(parsed, item, dev, CATEGORY_DEVICE_DC, "Fixed", run_nominal(parsed, meas),
-                                               _tr_unit(item),
-                                               f"{meas}@mc_first"))
-                    for item, devices in TR_FIXED_EXTRA_MAP.items():
-                        for dev, meas in devices.items():
-                            out.append(_record(parsed, item, dev, CATEGORY_LEAKAGE, "Fixed", run_nominal(parsed, meas), "A",
-                                               f"{meas}@mc_first"))
+            if not j.mc_enabled or j.variation == "grand":
+                # Fixed device DC / leakage. Corner Spec has no separate fixed TR job:
+                # the Grand MC first sample (no variation) supplies it, or the
+                # Grand MC median in grand median mode.
+                for item, devices in TR_MAP.items():
+                    for dev, meas in devices.items():
+                        add_fixed(item, dev, CATEGORY_DEVICE_DC, "Fixed", meas, _tr_unit(item))
+                for item, devices in TR_FIXED_EXTRA_MAP.items():
+                    for dev, meas in devices.items():
+                        add_fixed(item, dev, CATEGORY_LEAKAGE, "Fixed", meas, "A")
         elif j.purpose == "fixed_dependency" or not j.mc_enabled:
             # Fixed-corner absolute-value dependency. Preserve raw sign here;
             # report conventions (e.g. PU Vt magnitude) are applied downstream.
             for item, devices in TR_MAP.items():
                 for dev, meas in devices.items():
-                    out.append(_record(parsed, item, dev, "Fixed", "fixed", run_fixed(parsed, meas),
-                                       _tr_unit(item), meas))
+                    add_fixed(item, dev, "Fixed", "fixed", meas, _tr_unit(item))
             for item, devices in TR_FIXED_EXTRA_MAP.items():
                 for dev, meas in devices.items():
-                    out.append(_record(parsed, item, dev, "Fixed", "fixed", run_fixed(parsed, meas), "A", meas))
+                    add_fixed(item, dev, "Fixed", "fixed", meas, "A")
         else:
             for item, devices in TR_MAP.items():
                 for dev, meas in devices.items():
@@ -178,41 +216,34 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
                     and bool(cfg.get("simulation", {}).get("tr_fixed_dependency", {}).get("enabled", True))):
                 for item, devices in TR_MAP.items():
                     for dev, meas in devices.items():
-                        out.append(_record(parsed, item, dev, "Fixed", "fixed", run_nominal(parsed, meas),
-                                           _tr_unit(item),
-                                           f"{meas}@mc_first", purpose="fixed_dependency"))
+                        add_fixed(item, dev, "Fixed", "fixed", meas, _tr_unit(item), purpose="fixed_dependency")
                 for item, devices in TR_FIXED_EXTRA_MAP.items():
                     for dev, meas in devices.items():
-                        out.append(_record(parsed, item, dev, "Fixed", "fixed", run_nominal(parsed, meas), "A",
-                                           f"{meas}@mc_first", purpose="fixed_dependency"))
+                        add_fixed(item, dev, "Fixed", "fixed", meas, "A", purpose="fixed_dependency")
 
     elif j.deck == "snmr_iread":
         meas = CELL_MEASURES["Iread"]
         if j.purpose == "corner_spec":
-            if not j.mc_enabled:
-                out.append(_record(parsed, "Iread", "CELL", CATEGORY_CELL_CURRENT, "Fixed",
-                                   abs(run_fixed(parsed, meas)), "A", meas))
-            else:
+            if j.mc_enabled:
                 stat = f"{j.variation.capitalize()} 1sigma"
                 out.append(_record(parsed, "Iread", "CELL", CATEGORY_CELL_CURRENT_VARIATION, stat,
                                    abs(run_sigma(parsed, meas, ddof)), "A", meas))
-                if j.variation == "grand":
-                    # Fixed Iread from the Grand MC first sample; no separate fixed job.
-                    out.append(_record(parsed, "Iread", "CELL", CATEGORY_CELL_CURRENT, "Fixed",
-                                       abs(run_nominal(parsed, meas)), "A", f"{meas}@mc_first"))
-                    snmr = CELL_MEASURES["SNMR"]
-                    out.append(_record(parsed, "SNMR", "CELL", CATEGORY_MARGIN, "Grand Mean",
-                                       run_mean(parsed, snmr), "V", snmr))
-                    out.append(_record(parsed, "SNMR", "CELL", CATEGORY_MARGIN, "Grand 1sigma",
-                                       run_sigma(parsed, snmr, ddof), "V", snmr))
-        elif j.purpose == "fixed_dependency" and not j.mc_enabled:
-            out.append(_record(parsed, "Iread", "CELL", "Fixed", "fixed",
-                               abs(run_fixed(parsed, meas)), "A", meas))
+            if not j.mc_enabled or j.variation == "grand":
+                # Fixed Iread; from the Grand MC (first sample or median), no separate fixed job.
+                add_fixed("Iread", "CELL", CATEGORY_CELL_CURRENT, "Fixed", meas, "A", magnitude=True)
+            if j.mc_enabled and j.variation == "grand":
+                snmr = CELL_MEASURES["SNMR"]
+                out.append(_record(parsed, "SNMR", "CELL", CATEGORY_MARGIN, "Grand Mean",
+                                   run_mean(parsed, snmr), "V", snmr))
+                out.append(_record(parsed, "SNMR", "CELL", CATEGORY_MARGIN, "Grand 1sigma",
+                                   run_sigma(parsed, snmr, ddof), "V", snmr))
+        elif j.purpose == "fixed_dependency":
+            # Non-MC job, or its Grand MC replacement in grand median mode.
+            add_fixed("Iread", "CELL", "Fixed", "fixed", meas, "A", magnitude=True)
         elif j.purpose in {"iread_summary_nominal", "iread_summary_center"}:
             # Iread sign depends on current-direction convention in the deck/model.
             # Keep raw PrimeSim data signed, but normalize the KPI magnitude here.
-            out.append(_record(parsed, "Iread_Fixed", "CELL", "Summary", "fixed",
-                               abs(run_fixed(parsed, meas)), "A", meas))
+            add_fixed("Iread_Fixed", "CELL", "Summary", "fixed", meas, "A", magnitude=True)
         elif j.purpose == "iread_summary_sigma":
             out.append(_record(parsed, "Iread_Sigma", "CELL", "Summary", "sigma",
                                abs(run_sigma(parsed, meas, ddof)), "A", meas))
@@ -236,19 +267,16 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
             elif j.variation == "local":
                 out.append(_record(parsed, "SNMR", "CELL", "Local", "sigma",
                                    run_sigma(parsed, meas2, ddof), "V", meas2))
-            # Summary fixed Iread (TT nominal, SSG/SFG center) from the Grand MC first
-            # sample at the same condition; the fixed summary job is then not generated.
+            # Summary fixed Iread (TT nominal, SSG/SFG center) from the Grand MC
+            # at the same condition; the fixed summary job is then not generated.
             if j.variation == "grand" and j.mc_enabled:
                 from .job_generator import iread_summary_fixed_purposes_at
                 for summary_purpose in iread_summary_fixed_purposes_at(cfg, j):
-                    out.append(_record(parsed, "Iread_Fixed", "CELL", "Summary", "fixed",
-                                       abs(run_nominal(parsed, meas)), "A", f"{meas}@mc_first",
-                                       purpose=summary_purpose))
-            # Fixed Iread dependency from the Grand MC first sample (no variation).
+                    add_fixed("Iread_Fixed", "CELL", "Summary", "fixed", meas, "A",
+                              magnitude=True, purpose=summary_purpose)
+            # Fixed Iread dependency from the Grand MC (first sample or median).
             if j.purpose == "dependency" and j.variation == "grand" and _fixed_from_grand(cfg, "snmr_iread"):
-                out.append(_record(parsed, "Iread", "CELL", "Fixed", "fixed",
-                                   abs(run_nominal(parsed, meas)), "A", f"{meas}@mc_first",
-                                   purpose="fixed_dependency"))
+                add_fixed("Iread", "CELL", "Fixed", "fixed", meas, "A", magnitude=True, purpose="fixed_dependency")
 
     elif j.deck == "bwrm" and j.purpose == "corner_spec" and j.variation == "grand":
         meas = CELL_MEASURES["BWRM"]
@@ -267,30 +295,23 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
 
     elif j.deck == "retention" and j.purpose == "corner_spec":
         for item, meas in RETENTION_MAP.items():
-            out.append(_record(parsed, item, "CELL", CATEGORY_RETENTION, "Fixed", run_fixed(parsed, meas), "A", meas))
+            add_fixed(item, "CELL", CATEGORY_RETENTION, "Fixed", meas, "A")
 
     elif j.deck == "retention" and j.purpose == "retention_special":
-        meas = "retention"
-        val = run_fixed(parsed, meas)
-        out.append(_record(parsed, "Retention", "CELL", "Special", "fixed", val, "A", meas))
+        add_fixed("Retention", "CELL", "Special", "fixed", "retention", "A")
 
     elif j.deck == "iwrite" and j.purpose == "corner_spec":
-        meas = CELL_MEASURES["Iwrite"]
-        out.append(_record(parsed, "Iwrite", "CELL", CATEGORY_CELL_CURRENT, "Fixed", abs(run_fixed(parsed, meas)), "A", meas))
+        add_fixed("Iwrite", "CELL", CATEGORY_CELL_CURRENT, "Fixed", CELL_MEASURES["Iwrite"], "A", magnitude=True)
 
     elif j.deck == "isb" and j.purpose == "corner_spec":
         for item, meas in STANDBY_MAP.items():
-            out.append(_record(parsed, item, "CELL", CATEGORY_STANDBY, "Fixed", run_fixed(parsed, meas), "A", meas))
+            add_fixed(item, "CELL", CATEGORY_STANDBY, "Fixed", meas, "A")
 
-    elif j.deck == "isb" and j.purpose == "fixed_dependency" and not j.mc_enabled:
-        meas = STANDBY_MAP["Istby"]
-        out.append(_record(parsed, "Istby", "CELL", "Fixed", "fixed",
-                           run_fixed(parsed, meas), "A", meas))
+    elif j.deck == "isb" and j.purpose == "fixed_dependency":
+        add_fixed("Istby", "CELL", "Fixed", "fixed", STANDBY_MAP["Istby"], "A")
 
     elif j.deck == "isb" and j.purpose == "isb_summary":
-        meas = "isb"
-        val = run_fixed(parsed, meas)
-        out.append(_record(parsed, "Isb", "CELL", "Summary", "fixed", val, "A", meas))
+        add_fixed("Isb", "CELL", "Summary", "fixed", "isb", "A")
 
         # Preserve legacy special_report KPI for FFPG Vop+10% / 125,150C.
         lw = cfg.get("special_kpi", {}).get("leakage_worst", {})
@@ -299,9 +320,8 @@ def calculate_run_kpis(parsed: ParsedRun, cfg: dict[str, Any]) -> list[KPIRecord
         if (j.corner == str(lw.get("corner", "FFPG"))
                 and any(abs(j.temp - float(t)) < 1e-12 for t in lw.get("temperatures", [125, 150]))
                 and abs(j.vop - lvop) < 1e-12):
-            out.append(_record(parsed, "Leakage_Worst", "CELL", "Special", "fixed", val, "A", meas))
+            add_fixed("Leakage_Worst", "CELL", "Special", "fixed", "isb", "A")
     return out
-
 
 
 def expected_measures_for_job(job) -> list[str]:
@@ -311,7 +331,7 @@ def expected_measures_for_job(job) -> list[str]:
     """
     if job.deck == "tr":
         names = [m for devices in TR_MAP.values() for m in devices.values()]
-        if job.purpose in {"fixed_dependency", "corner_spec"} and not job.mc_enabled:
+        if job.purpose == "fixed_dependency" or (job.purpose == "corner_spec" and not job.mc_enabled):
             names.extend(m for devices in TR_FIXED_EXTRA_MAP.values() for m in devices.values())
         elif (job.purpose == "corner_spec" and job.variation == "grand") or (job.corner == "TT" and job.variation == "grand"):
             names.extend(m for devices in MISMATCH_MAP.values() for m in devices.values())

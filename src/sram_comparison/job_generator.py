@@ -112,9 +112,43 @@ def fixed_from_grand(cfg: dict[str, Any], deck: str) -> bool:
 
 JOB_SCOPES = ("all", "device", "margin", "special", "corner_spec", "corner_spec_full_temp")
 
+# Grand median option: any scope + this suffix (e.g. corner_spec_grand_median).
+# Every fixed (MC=1) job becomes a Grand MC job and every Fixed value is the
+# Grand MC median instead of the first (no-variation) sample. Used when the
+# model shows a skew between the fixed corner and the MC distribution.
+GRAND_MEDIAN_SUFFIX = "_grand_median"
+
+
+def split_job_scope(scope: str | None) -> tuple[str, bool]:
+    """Return (base scope, grand_median flag) for a normalized or raw scope."""
+    value = normalize_job_scope(scope)
+    if value.endswith(GRAND_MEDIAN_SUFFIX):
+        return value[: -len(GRAND_MEDIAN_SUFFIX)], True
+    return value, False
+
+
+def is_grand_median_scope(scope: str | None) -> bool:
+    return split_job_scope(scope)[1]
+
+
+def with_grand_median(scope: str | None, enabled: bool = True) -> str:
+    """Scope string with the grand median option switched on or off."""
+    base, _ = split_job_scope(scope)
+    return base + GRAND_MEDIAN_SUFFIX if enabled else base
+
+
+def all_job_scopes() -> tuple[str, ...]:
+    """Every valid normalized scope, base scopes first."""
+    return JOB_SCOPES + tuple(s + GRAND_MEDIAN_SUFFIX for s in JOB_SCOPES)
+
 
 def normalize_job_scope(scope: str | None) -> str:
     value = str(scope or "all").strip().lower()
+    if value in {"grand_median", "median"}:
+        value = "all" + GRAND_MEDIAN_SUFFIX
+    for suffix in (GRAND_MEDIAN_SUFFIX, "_median"):
+        if value.endswith(suffix):
+            return normalize_job_scope(value[: -len(suffix)]) + GRAND_MEDIAN_SUFFIX
     aliases = {
         "tr": "device",
         "device_tr": "device",
@@ -135,7 +169,7 @@ def normalize_job_scope(scope: str | None) -> str:
 
 
 def job_matches_scope(job: Job, scope: str, cfg: dict[str, Any] | None = None) -> bool:
-    scope = normalize_job_scope(scope)
+    scope, _ = split_job_scope(scope)
     if scope == "all":
         return True
     if scope == "device":
@@ -230,7 +264,29 @@ def _generate_corner_spec_jobs(cfg: dict[str, Any], scope: str) -> list[Job]:
     return sorted(jobs.values(), key=lambda j: j.run_id)
 
 def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
-    selected_scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
+    selected_scope, grand_median = split_job_scope(scope or cfg.get("_job_scope", "all"))
+    jobs = _generate_base_jobs(cfg, selected_scope)
+    return to_grand_median_jobs(cfg, jobs) if grand_median else jobs
+
+
+def to_grand_median_jobs(cfg: dict[str, Any], jobs: list[Job]) -> list[Job]:
+    """Replace every fixed (MC=1) job by a Grand MC job at the same condition.
+
+    Purpose is kept, so the calculator still files the value under the same
+    KPI; it then takes the Grand MC median (and keeps the first sample for the
+    skew report). Grand MC jobs that already exist keep their run IDs, so runs
+    shared with the normal modes are reused as they are.
+    """
+    out: dict[str, Job] = {}
+    for job in jobs:
+        if not job.mc_enabled:
+            job = _make_job(cfg, job.model_key, job.cell, job.deck, job.purpose, job.corner,
+                            "grand", job.temp, job.vop, True)
+        out.setdefault(job.run_id, job)
+    return sorted(out.values(), key=lambda j: j.run_id)
+
+
+def _generate_base_jobs(cfg: dict[str, Any], selected_scope: str) -> list[Job]:
     if selected_scope in {"corner_spec", "corner_spec_full_temp"}:
         return _generate_corner_spec_jobs(cfg, selected_scope)
 

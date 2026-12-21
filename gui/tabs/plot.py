@@ -33,6 +33,13 @@ class PlotTabMixin:
                    ('Special','special'),('Corner Spec','corner_spec'),
                    ('Corner Spec full temp','corner_spec_full_temp')]:
             self.plot_scope.addItem(label,value)
+        for label,value in [('ALL + Grand median','all_grand_median'),
+                   ('Device + Grand median','device_grand_median'),
+                   ('Margin + Grand median','margin_grand_median'),
+                   ('Special + Grand median','special_grand_median'),
+                   ('Corner Spec + Grand median','corner_spec_grand_median'),
+                   ('Corner Spec full temp + Grand median','corner_spec_full_temp_grand_median')]:
+            self.plot_scope.addItem(label,value)
         self.plot_scope.currentIndexChanged.connect(self._load_plots)
         row.addWidget(QLabel('Results Scope'))
         row.addWidget(self.plot_scope)

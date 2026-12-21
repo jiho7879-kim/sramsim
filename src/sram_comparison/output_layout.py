@@ -19,6 +19,7 @@ OUTPUT_FILES: dict[str, str] = {
     "kpi_summary_report": "reports/kpi_summary.csv",
     "corner_spec_report": "reports/corner_spec_wide.csv",
     "corner_spec_long": "reports/corner_spec_long.csv",
+    "grand_median_skew": "reports/grand_median_skew.csv",
     "model_difference_ranking": "review/model_gap_ranking.csv",
     "dependency_trend_alerts": "review/trend_alerts.csv",
     "run_plan": "diagnostics/run_plan.csv",

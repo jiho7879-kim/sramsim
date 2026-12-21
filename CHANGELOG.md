@@ -1,3 +1,14 @@
+# SRAM Comparison v1.2.12 — Grand median option for every mode
+
+- **Grand median:** any scope can run as `<scope>_grand_median` (CLI `--scope corner_spec_grand_median` or `--scope corner_spec --grand-median`, interactive menu 13, GUI Jobs tab **Grand median** checkbox). For model work where the fixed corner and the MC distribution are skewed.
+- Every fixed (MC=1) job becomes a Grand MC job at the same condition and purpose (iwrite, isb, retention, Iread summary, fixed dependency); job counts equal the base mode. Grand MC jobs that already exist keep their run IDs, so normal-mode runs are reused (device_grand_median needs no new simulation).
+- Every Fixed value is the Grand MC median (PrimeSim `med` row, else the median of parsed samples) instead of the first sample; `source_measure` ends in `@mc_median`. KPI items, categories, statistics and report layouts are unchanged; derived values (Iread_Center, Iread −Nσ, CV/I) follow the median.
+- New `reports/grand_median_skew.csv`: per Fixed value `fixed_first_sample` (Grand first sample = fixed), `grand_median`, `skew_median_minus_fixed`, `skew_pct`, for all decks from the same Grand run.
+- Results go to `results/<profile>/<scope>_grand_median/`; History discovery and Plot Explorer list these folders.
+- `docs/mode_outputs.md` updated.
+
+---
+
 # SRAM Comparison v1.2.11 — Run any subset of cells
 
 - **Cell subset:** a profile may list any cells under `cells` (one or several, any combination such as HD only or HD+HC). Only those cells are simulated in every mode. Before, removing ULL from `cells` stopped config loading with `special_kpi.retention.cell_vop references unknown cell: ULL`, because the bundled `cell_vop: {ULL: 0.50}` was still present.
