@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
-from .calculator import (MC_FIRST_SUFFIX, MC_MEDIAN_SUFFIX, add_derived_special, calculate_run_kpis,
+from .calculator import (MC_FIRST_REF_SUFFIX, MC_MEDIAN_SUFFIX, add_derived_special, calculate_run_kpis,
                          expected_measures_for_job)
 from .deck_builder import build_all
-from .job_generator import generate_jobs, normalize_job_scope, split_job_scope
+from .job_generator import generate_jobs, normalize_job_scope, split_job_scope, uses_grand_median
 from .output_layout import output_path
 from .models import KPIRecord, ParsedRun
-from .parser import (PARSER_CACHE_VERSION, parse_run, parse_source_signature, write_run_raw)
+from .parser import (PARSER_CACHE_VERSION, add_sample_medians, missing_medians, parse_run,
+                     parse_source_signature, write_run_raw)
 from .report_writer import (write_dependency_reports, write_kpi_csv, write_special_report,
                             write_kpi_summary_report, write_corner_spec_reports)
 from .reuse import read_metadata, resolved_result_dir
@@ -177,6 +178,12 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
         if parsed is None:
             parsed = parse_run(job, source_dir, mode=mode, tail_bytes=tail_bytes)
             save_cached(parsed, run_dir, signature)
+        if (grand_median and job.is_mc and job.variation == "grand"
+                and uses_grand_median(cfg, job.corner) and missing_medians(parsed)):
+            # No PrimeSim median row: take the median over all samples once and
+            # keep it in the parse cache for the next collect.
+            if add_sample_medians(parsed, source_dir):
+                save_cached(parsed, run_dir, signature)
         raw_path = None
         if write_raw_samples and parsed.measures:
             raw_path = write_run_raw(parsed, run_dir)
@@ -250,8 +257,8 @@ def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
     first_samples: list[KPIRecord] = []
     if grand_median:
         # First-sample companions only feed the skew report.
-        first_samples = [r for r in kpis if r.source_measure.endswith(MC_FIRST_SUFFIX)]
-        kpis = [r for r in kpis if not r.source_measure.endswith(MC_FIRST_SUFFIX)]
+        first_samples = [r for r in kpis if r.source_measure.endswith(MC_FIRST_REF_SUFFIX)]
+        kpis = [r for r in kpis if not r.source_measure.endswith(MC_FIRST_REF_SUFFIX)]
     # Before derived rows, which copy a median source (e.g. Iread_Center).
     skew_rows = grand_median_skew_rows(kpis, first_samples) if grand_median else []
     kpis = add_derived_special(kpis, cfg)

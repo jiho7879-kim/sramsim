@@ -1,6 +1,6 @@
 # sramsim 모드별 생성물 정리 (v1.2.10)
 
-2026-12-21 갱신 (v1.2.12) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
+2026-12-21 갱신 (v1.2.13) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
 
 ## 기준
 
@@ -100,26 +100,28 @@ v1.2.8부터 모드 폴더 안을 용도별로 나눕니다. 리포트는 그 �
 
 v1.2.11부터 cells에는 셀을 1개든 여러 개든 원하는 조합(HD만, HD+HC 등)으로 넣을 수 있고, 모든 모드가 넣은 셀만 돌립니다. ULL 전용 retention 전압(cell\_vop ULL 0.50V)은 ULL이 cells에 있을 때만 쓰입니다. 이전에는 ULL을 빼면 설정 로드에서 `cell_vop references unknown cell: ULL` 에러가 났습니다.
 
-## Grand median 옵션 (v1.2.12)
+## Grand median 옵션 (v1.2.12, v1.2.13 수정)
 
-모든 모드에 거는 옵션입니다. 켜면 fixed job(MC=1)을 전부 같은 조건의 **Grand MC job**으로 돌리고, 모든 Fixed 값을 첫 MC 샘플 대신 **Grand MC median**으로 씁니다. 모델에서 fixed 코너와 MC 분포 사이에 skew가 있을 때 쓰는 용도입니다.
+모든 모드에 거는 옵션입니다. 모델에서 fixed 코너와 MC 분포 사이에 skew가 있을 때 씁니다. **TT 코너는 지금처럼 fixed**로 두고, **TT 외 코너는 fixed job(MC=1)을 Grand MC로 돌려 Fixed 값을 Grand MC median**으로 씁니다. sigma용 Global/Local job은 그대로입니다.
 
 - 결과 폴더: `results/<profile>/<mode>_grand_median/` (예: `corner_spec_grand_median`). 기존 모드 결과와 섞이지 않습니다.
 - 실행 방법: CLI `--scope <mode>_grand_median` 또는 `--scope <mode> --grand-median`. 대화형 메뉴 13번에서 모드를 고르고, GUI는 Jobs 탭의 **Grand median** 체크박스를 씁니다. Plot Explorer의 Results Scope에도 `+ Grand median` 항목이 있습니다.
-- job 구성: 조건과 purpose는 원래 모드와 같고, fixed job의 variation만 grand로 바뀝니다(mc\_events는 기본값). 이미 있던 Grand MC job은 run\_id가 같아서 일반 모드 결과를 그대로 재사용합니다.
-- Fixed 값: PrimeSim `med` 행에서 읽고, 없으면 전체 샘플의 median을 씁니다. kpi\_results.csv의 item, category, statistic은 그대로이고 `source_measure`가 `@mc_median`으로 끝납니다. Iread\_Center, Iread −Nσ, CV/I 같은 파생값도 median 기준입니다.
-- skew 리포트: `reports/grand_median_skew.csv`. Fixed 값마다 `fixed_first_sample`(Grand 첫 샘플, fixed와 같음), `grand_median`, `skew_median_minus_fixed`, `skew_pct`(= skew / |fixed| × 100)를 남깁니다. iwrite, isb, retention까지 모든 deck이 같은 Grand job 하나에서 두 값을 같이 뽑습니다.
+- fixed로 둘 코너: YAML `grand_median.fixed_corners` (기본 `[TT]`).
+- job 구성: 조건과 purpose는 원래 모드와 같습니다. TT 외 코너의 fixed job만 variation이 grand로 바뀝니다(mc\_events는 기본값). 이미 있던 Grand MC job은 run\_id가 같아서 일반 모드 결과를 그대로 재사용합니다.
+- Fixed 값: TT는 일반 모드와 같습니다(fixed job, 또는 Grand 첫 샘플). TT 외 코너는 Grand MC median이고, 기존 Grand job에서 나오던 Fixed(Device DC/Leakage, Iread, SSG/SFG Iread center 등)도 median으로 바뀝니다. PrimeSim `med` 행이 있으면 그 값을, 없으면 전체 샘플을 한 번 읽어 median을 계산하고 parse cache에 저장합니다. kpi\_results.csv의 item, category, statistic은 그대로이고 `source_measure`가 `@mc_median`으로 끝납니다. Iread\_Center, Iread −Nσ, CV/I 같은 파생값도 median 기준입니다.
+- skew 리포트: `reports/grand_median_skew.csv`. median을 쓴 Fixed 값마다 `fixed_first_sample`(Grand 첫 샘플, fixed와 같음), `grand_median`, `skew_median_minus_fixed`, `skew_pct`(= skew / |fixed| × 100)를 남깁니다. TT 행은 없습니다.
+- v1.2.13 수정: v1.2.12는 TT까지 Grand로 바꿨고, PrimeSim 출력에 median 행이 없으면 median 값이 비어 kpi\_summary 등 리포트에서 빠졌습니다.
 
-| 모드 | job 수 (원래 모드와 같음) | 새로 도는 시뮬레이션 |
-| --- | --- | --- |
-| all\_grand\_median | 1,032 | 156 (isb 126, retention 30) |
-| device\_grand\_median | 234 | 0 (TR은 전부 기존 Grand 재사용) |
-| margin\_grand\_median | 720 | 78 (isb fixed\_dependency) |
-| special\_grand\_median | 354 | 84 (isb 48, retention 30, Iread nominal 6) |
-| corner\_spec\_grand\_median | 660 | 198 (iwrite, isb, retention 각 66) |
-| corner\_spec\_full\_temp\_grand\_median | 2,640 | 792 (iwrite, isb, retention 각 264) |
+| 모드 | job 수 (원래 모드와 같음) | 남는 fixed job (TT) | 새로 도는 시뮬레이션 |
+| --- | --- | --- | --- |
+| all\_grand\_median | 1,032 | 114 | 42 (FFPG isb 30, FFPG retention 12) |
+| device\_grand\_median | 234 | 0 | 0 |
+| margin\_grand\_median | 720 | 78 | 0 |
+| special\_grand\_median | 354 | 42 | 42 (FFPG isb 30, FFPG retention 12) |
+| corner\_spec\_grand\_median | 660 | 18 | 180 (iwrite, isb, retention 각 60) |
+| corner\_spec\_full\_temp\_grand\_median | 2,640 | 72 | 720 (iwrite, isb, retention 각 240) |
 
-새로 도는 수는 번들 YAML 기준으로, 일반 6개 모드에 없는 run\_id 수입니다. 한 번의 실행 안에서 입력이 같은 job은 v1.2.9 규칙대로 한 번만 제출됩니다.
+번들 YAML 기준입니다(dependency 코너 TT뿐이라 all/margin의 dependency는 일반 모드와 같은 job). 새로 도는 수는 일반 6개 모드에 없는 run\_id 수입니다. 한 번의 실행 안에서 입력이 같은 job은 v1.2.9 규칙대로 한 번만 제출됩니다.
 
 ## Job별로 나오는 KPI와 발견 사항
 

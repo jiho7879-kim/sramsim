@@ -269,17 +269,29 @@ def generate_jobs(cfg: dict[str, Any], scope: str | None = None) -> list[Job]:
     return to_grand_median_jobs(cfg, jobs) if grand_median else jobs
 
 
-def to_grand_median_jobs(cfg: dict[str, Any], jobs: list[Job]) -> list[Job]:
-    """Replace every fixed (MC=1) job by a Grand MC job at the same condition.
+def grand_median_fixed_corners(cfg: dict[str, Any]) -> set[str]:
+    """Corners that stay fixed in grand median mode (default TT)."""
+    gm = cfg.get("grand_median", {}) or {}
+    return {str(c).strip().upper() for c in gm.get("fixed_corners", ["TT"])}
 
-    Purpose is kept, so the calculator still files the value under the same
+
+def uses_grand_median(cfg: dict[str, Any], corner: str) -> bool:
+    """True when this corner's Fixed values come from the Grand MC median."""
+    return str(corner).strip().upper() not in grand_median_fixed_corners(cfg)
+
+
+def to_grand_median_jobs(cfg: dict[str, Any], jobs: list[Job]) -> list[Job]:
+    """Replace fixed (MC=1) jobs by Grand MC jobs at the same condition.
+
+    Corners in `grand_median.fixed_corners` (default TT) keep their fixed jobs.
+    Global/Local sigma jobs are unchanged. Purpose is kept, so the calculator still files the value under the same
     KPI; it then takes the Grand MC median (and keeps the first sample for the
     skew report). Grand MC jobs that already exist keep their run IDs, so runs
     shared with the normal modes are reused as they are.
     """
     out: dict[str, Job] = {}
     for job in jobs:
-        if not job.mc_enabled:
+        if not job.mc_enabled and uses_grand_median(cfg, job.corner):
             job = _make_job(cfg, job.model_key, job.cell, job.deck, job.purpose, job.corner,
                             "grand", job.temp, job.vop, True)
         out.setdefault(job.run_id, job)
