@@ -49,7 +49,7 @@ class ReuseSavingsTests(unittest.TestCase):
         self.assertEqual(fixed[0].purpose, "corner_spec")
 
         snmr = next(j for j in jobs if j.deck == "snmr_iread" and j.variation == "grand" and j.corner == "FFG")
-        recs = calculate_run_kpis(ParsedRun(snmr, {"snmr_iread_mot": [-2e-5, -3e-5, -1e-5]}, {}, []), self.cfg)
+        recs = calculate_run_kpis(ParsedRun(snmr, {"snmr_iread": [-2e-5, -3e-5, -1e-5]}, {}, []), self.cfg)
         fixed = [r for r in recs if r.item == "Iread" and r.statistic == "Fixed"]
         self.assertEqual(len(fixed), 1)
         self.assertAlmostEqual(fixed[0].value_si, 2e-5)
@@ -72,8 +72,8 @@ class ReuseSavingsTests(unittest.TestCase):
                      and j.corner == "SSG" and j.temp == -40)
         sigma = next(j for j in jobs if j.purpose == "iread_summary_sigma" and j.corner == "SSG"
                      and j.model_key == grand.model_key and j.cell == grand.cell)
-        recs = calculate_run_kpis(ParsedRun(grand, {"snmr_iread_mot": [-20e-6, -21e-6, -19e-6]}, {}, []), self.cfg)
-        recs += calculate_run_kpis(ParsedRun(sigma, {"snmr_iread_mot": [-20e-6, -22e-6, -18e-6]}, {}, []), self.cfg)
+        recs = calculate_run_kpis(ParsedRun(grand, {"snmr_iread": [-20e-6, -21e-6, -19e-6]}, {}, []), self.cfg)
+        recs += calculate_run_kpis(ParsedRun(sigma, {"snmr_iread": [-20e-6, -22e-6, -18e-6]}, {}, []), self.cfg)
         center = [r for r in recs if r.item == "Iread_Fixed"]
         self.assertEqual(len(center), 1)
         self.assertEqual(center[0].purpose, "iread_summary_center")
@@ -86,7 +86,7 @@ class ReuseSavingsTests(unittest.TestCase):
         dep = next(j for j in generate_jobs(self.cfg, "all") if j.deck == "snmr_iread"
                    and j.purpose == "dependency" and j.variation == "grand" and j.corner == "TT"
                    and j.temp == 25 and j.vop == 0.75)
-        recs = calculate_run_kpis(ParsedRun(dep, {"snmr_iread_mot": [-30e-6, -31e-6]}, {}, []), self.cfg)
+        recs = calculate_run_kpis(ParsedRun(dep, {"snmr_iread": [-30e-6, -31e-6]}, {}, []), self.cfg)
         nominal = [r for r in recs if r.item == "Iread_Fixed"]
         self.assertEqual([r.purpose for r in nominal], ["iread_summary_nominal"])
 

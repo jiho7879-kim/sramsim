@@ -1,6 +1,6 @@
 # sramsim 모드별 생성물 정리 (v1.2.10)
 
-2026-12-21 갱신 (v1.2.13) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
+2026-12-22 갱신 (v1.2.14) · 원본 문서: https://claude.ai/artifact/UsB4kAx5xTTT8mYY8EWDaH
 
 ## 기준
 
@@ -147,7 +147,7 @@ v1.2.6에서 job마다 나오는 KPI입니다. 가짜 측정값을 넣어 `calcu
 | 14 | retention\_special | Retention (Special) |
 | CS | corner\_spec 전부 | Device DC/Variation/Leakage/Mismatch, Iread Fixed + G/L/G 1sigma, SNMR·BWRM Grand mean/1sigma, Iwrite, Istby 성분 7종, Iret 성분 6종. KPI 종류는 그대로이고, v1.2.9부터 Device DC·Leakage Fixed와 Iread Fixed는 grand 첫 샘플에서 계산 (source\_measure에 `@mc_first`) |
 
-정리하면 dependency의 Iread는 Global/Local/Grand sigma가 모두 있고, SNMR과 BWRM은 Grand에서 mean, Local에서 sigma를 뽑습니다. v1.2.10부터 저전압(TT, worst FSG)의 SNMR도 Local sigma가 있습니다.
+정리하면 dependency의 Iread는 Global/Local/Grand sigma가 모두 있고, SNMR과 BWRM은 Grand에서 mean, Local에서 sigma를 뽑습니다. v1.2.10부터 저전압(TT, worst FSG)의 SNMR도 Local sigma가 있습니다. v1.2.14부터 Iread의 모든 값(sigma, median, Fixed와 −3σ/−6σ 등 파생값)은 측정값 snmr\_iread로 계산합니다. 이전에는 snmr\_iread\_mot(snmr\_iread1과 snmr\_iread2 중 작은 값)을 썼습니다.
 
 ### 검토 사항 상태
 

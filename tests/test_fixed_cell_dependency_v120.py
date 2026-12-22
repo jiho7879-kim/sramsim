@@ -63,7 +63,7 @@ class FixedCellDependencyTests(unittest.TestCase):
     def test_fixed_values_and_missing_measure(self):
         self._without_grand()
         jobs = [j for j in generate_jobs(self.cfg,'margin') if j.purpose=='fixed_dependency']
-        for deck,item,measure,value,expected in [('snmr_iread','Iread','snmr_iread_mot',-2.5e-5,2.5e-5),('isb','Istby','isb',7.5e-12,7.5e-12)]:
+        for deck,item,measure,value,expected in [('snmr_iread','Iread','snmr_iread',-2.5e-5,2.5e-5),('isb','Istby','isb',7.5e-12,7.5e-12)]:
             job = next(j for j in jobs if j.deck==deck)
             self.assertEqual(expected_measures_for_job(job),[measure])
             kpis = calculate_run_kpis(ParsedRun(job,{measure:[value]}, {}, []),self.cfg)
@@ -82,7 +82,7 @@ class FixedCellDependencyTests(unittest.TestCase):
             run_dir = runs_root(self.cfg)/j.run_id
             run_dir.mkdir(parents=True)
             scale=1 if j.model_key=='model_A' else 2
-            name,value=('snmr_iread_mot',-25e-6*scale) if j.deck=='snmr_iread' else ('isb',7.5e-12*scale)
+            name,value=('snmr_iread',-25e-6*scale) if j.deck=='snmr_iread' else ('isb',7.5e-12*scale)
             (run_dir/'out.md0').write_text(f'mc_index {name} alter#\n1 {value} 1\n')
         kpis=collect(self.cfg,scope='margin')
         self.assertEqual(len([r for r in kpis if r.purpose=='fixed_dependency']),40)

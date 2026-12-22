@@ -211,7 +211,7 @@ before using this feature on production project storage.
 ## v1.2.0: leakage units and fixed cell dependencies
 
 - Idoff, Isoff, Igoff, Iboff, Igon and Leakage_Worst use pA in display reports (scale 1e12 A-to-pA). Raw `value_si` and database `unit_si` remain A. Existing display CSVs need regeneration; no DB migration is needed.
-- ALL and Margin scopes include Fixed Iread (`snmr_iread_mot`, magnitude) and Fixed Istby (`isb`, existing signed convention), using the normal dependency corners and temperature/VOP points. The existing Global/Local/Grand Iread sigma jobs are unchanged.
+- ALL and Margin scopes include Fixed Iread (`snmr_iread`, magnitude; `snmr_iread_mot` before v1.2.14) and Fixed Istby (`isb`, existing signed convention), using the normal dependency corners and temperature/VOP points. The existing Global/Local/Grand Iread sigma jobs are unchanged.
 - New fixed jobs use the existing `snmr_iread.in.tpl` and `isb.in.tpl`; identical completed inputs are eligible for existing fingerprint-based reuse. Device, Special, Corner Spec scopes retain their previous jobs.
 - Run `python sram_compare.py all --config /path/to/node.yaml --scope margin` to fill new missing conditions and regenerate reports. For units only, `parse-report` uses existing results without simulation. Missing new fixed runs cannot be recovered from MC sigma or fabricated. GUI files and templates are unchanged.
 

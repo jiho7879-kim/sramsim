@@ -120,7 +120,7 @@ class GrandMedianScopeTests(unittest.TestCase):
         jobs = generate_jobs(self.cfg, 'margin_grand_median')
         fixed = _find(jobs, deck='snmr_iread', purpose='fixed_dependency', model_key='model_A', corner='SS')[0]
         self.assertEqual(fixed.variation, 'grand')
-        recs = calculate_run_kpis(ParsedRun(fixed, {}, {'snmr_iread_mot': {'med': -2e-5, 'nominal': -2.2e-5}}, []), cfg)
+        recs = calculate_run_kpis(ParsedRun(fixed, {}, {'snmr_iread': {'med': -2e-5, 'nominal': -2.2e-5}}, []), cfg)
         self.assertEqual({(r.item, r.category, r.value_si) for r in recs},
                          {('Iread', 'Fixed', 2e-5), ('Iread', 'Fixed', 2.2e-5)})
         tr_fixed = _find(generate_jobs(self.cfg, 'device_grand_median'), deck='tr', purpose='fixed_dependency',

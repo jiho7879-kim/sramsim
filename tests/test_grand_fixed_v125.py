@@ -68,7 +68,7 @@ class GrandFixedTests(unittest.TestCase):
 
     def test_snmr_iread_grand_fixed_and_no_global_snmr(self):
         jobs = generate_jobs(self.cfg, 'margin')
-        stats = {'snmr_iread_mot': {'std': 1e-6, 'avg': -2e-5, 'nominal': -2.5e-5},
+        stats = {'snmr_iread': {'std': 1e-6, 'avg': -2e-5, 'nominal': -2.5e-5},
                  'snmr_diagonal': {'avg': 0.12, 'std': 0.01, 'nominal': 0.13}}
         by_var = {}
         for var in ('global', 'local', 'grand'):
@@ -99,7 +99,7 @@ class GrandFixedTests(unittest.TestCase):
             self.assertTrue(all(abs(j.vop - 0.675) < 1e-12 for j in w))
         for scope in ('device', 'corner_spec'):
             self.assertFalse(_find(generate_jobs(self.cfg, scope), purpose='worst_margin_temp_low_v'))
-        stats = {'snmr_diagonal': {'avg': 0.1}, 'snmr_iread_mot': {'std': 1e-6}}
+        stats = {'snmr_diagonal': {'avg': 0.1}, 'snmr_iread': {'std': 1e-6}}
         for corner, expected in (('FSG', {('SNMR', 'Grand', 'mean')}),
                                  ('SSG', {('Iread', 'Grand', 'sigma')}),
                                  ('SFG', {('Iread', 'Grand', 'sigma')})):
@@ -108,7 +108,7 @@ class GrandFixedTests(unittest.TestCase):
             self.assertEqual({(r.item, r.category, r.statistic) for r in recs}, expected)
         j = _find(generate_jobs(self.cfg, 'margin'), purpose='worst_margin_temp_low_v', model_key='model_A',
                   corner='FSG', deck='snmr_iread', variation='local')[0]
-        recs = calculate_run_kpis(ParsedRun(j, {}, {'snmr_diagonal': {'avg': 0.1, 'std': 0.01}, 'snmr_iread_mot': {'std': 1e-6}}, []), self.cfg)
+        recs = calculate_run_kpis(ParsedRun(j, {}, {'snmr_diagonal': {'avg': 0.1, 'std': 0.01}, 'snmr_iread': {'std': 1e-6}}, []), self.cfg)
         self.assertEqual({(r.item, r.category, r.statistic) for r in recs}, {('SNMR', 'Local', 'sigma')})
         low = _find(generate_jobs(self.cfg, 'margin'), purpose='margin_temp_low_v', model_key='model_A', deck='snmr_iread', temp=-40.0)
         self.assertEqual({j.variation for j in low}, {'local', 'grand'})
