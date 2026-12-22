@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 
-REGISTRY_VERSION = "2026.11.26-v2"
+REGISTRY_VERSION = "2026.12.22-v3"
 DEVICE_ORDER = ("PU", "PG", "PD")
 
 
@@ -82,7 +82,7 @@ RETENTION_MEASURES: dict[str, str] = {
 }
 
 CELL_MEASURES: dict[str, str] = {
-    "Iread": "snmr_iread_mot",
+    "Iread": "snmr_iread",
     "SNMR": "snmr_diagonal",
     "BWRM": "bwrm_min",
     "Iwrite": "iwrite_min",

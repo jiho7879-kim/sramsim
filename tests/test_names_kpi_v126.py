@@ -72,7 +72,7 @@ class NamesAndKpiTests(unittest.TestCase):
 
     def test_kpi_rules(self):
         jobs = generate_jobs(self.cfg, 'margin')
-        stats = {'snmr_iread_mot': {'std': 1e-6, 'avg': -2e-5, 'nominal': -2.5e-5},
+        stats = {'snmr_iread': {'std': 1e-6, 'avg': -2e-5, 'nominal': -2.5e-5},
                  'snmr_diagonal': {'avg': 0.12, 'std': 0.01},
                  'bwrm_min': {'avg': 0.2, 'std': 0.02}}
         got = set()

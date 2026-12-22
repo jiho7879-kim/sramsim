@@ -1,3 +1,12 @@
+# SRAM Comparison v1.2.14 — Iread KPIs use the `snmr_iread` measure
+
+- **Iread source measure:** every Iread KPI (Global/Local/Grand sigma, first-sample Fixed, Grand median, Iread summary, and the derived Iread_Center, −3σ/−6σ, Worst and CV/I values) is now computed from `snmr_iread`. Before, all of them used `snmr_iread_mot` = min(`snmr_iread1`, `snmr_iread2`). In the bundled deck `snmr_iread` equals `snmr_iread1`.
+- Taking the smaller side of each MC sample shifts the distribution, so Iread sigma and median change on existing data. Fixed values change only where the two sides differ.
+- Jobs, decks, run IDs and fingerprints are unchanged: no new simulation. Run `parse-report` to regenerate results from existing runs. KPI results or History snapshots made before v1.2.14 use the old measure, so regenerate them before comparing Iread; `source_measure` shows which one was used.
+- KPI registry version 2026.12.22-v3. `docs/mode_outputs.md` updated.
+
+---
+
 # SRAM Comparison v1.2.13 — Grand median: TT stays fixed, medians always filled
 
 - **TT stays fixed:** in `<scope>_grand_median`, corners listed in `grand_median.fixed_corners` (default `[TT]`) keep their fixed jobs and first-sample Fixed values exactly as in the normal mode. Only the other corners run their fixed jobs as Grand MC and take Fixed values from the Grand MC median (including Fixed values that already came from existing Grand jobs, e.g. SSG/SFG Iread center, corner spec Device DC). Global/Local sigma jobs are unchanged.
