@@ -144,16 +144,9 @@ def _store_shared(shared_dir: Path, readable_name: str, text: str) -> Path:
         revision += 1
 
 
-def build_job(cfg: dict[str, Any], job: Job, runs_root: Path, templates_root: Path) -> Path:
-    run_dir = runs_root / job.run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
-    # Remove per-run duplicates produced by older package versions.
-    for legacy_name in ("include.param", "deck_body.in"):
-        legacy = run_dir / legacy_name
-        if legacy.exists() and legacy.is_file():
-            legacy.unlink()
+def render_job(cfg: dict[str, Any], job: Job, templates_root: Path) -> tuple[str, str]:
+    """Render (include, deck) text for one job without writing any file."""
     values = _placeholder_values(cfg, job)
-
     include_tpl = (templates_root / "include.param.tpl").read_text(encoding="utf-8")
     body_tpl = (templates_root / TEMPLATE_FILES[job.deck]).read_text(encoding="utf-8")
     include_text = render_placeholders(include_tpl, values)
@@ -163,6 +156,23 @@ def build_job(cfg: dict[str, Any], job: Job, runs_root: Path, templates_root: Pa
     # the rendered deck hash and invalidates stale cross-mode simulation reuse.
     if job.pdk_status == "OK":
         body_text = f"* PDK Version: {job.pdk_full_version}\n" + body_text
+    return include_text, body_text
+
+
+def intended_fingerprint(cfg: dict[str, Any], job: Job, templates_root: Path) -> dict[str, Any]:
+    """Fingerprint build_job would record for this job. Read-only."""
+    return compute_fingerprint(*render_job(cfg, job, templates_root), simulator_identity(cfg))
+
+
+def build_job(cfg: dict[str, Any], job: Job, runs_root: Path, templates_root: Path) -> Path:
+    run_dir = runs_root / job.run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    # Remove per-run duplicates produced by older package versions.
+    for legacy_name in ("include.param", "deck_body.in"):
+        legacy = run_dir / legacy_name
+        if legacy.exists() and legacy.is_file():
+            legacy.unlink()
+    include_text, body_text = render_job(cfg, job, templates_root)
 
     # Deduplicate rendered inputs across runs.  Temp/VOP/geometry-compatible jobs reuse
     # one include file, while deck/model/corner/variation-compatible jobs reuse one deck.

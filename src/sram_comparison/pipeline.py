@@ -18,7 +18,7 @@ from .parser import (PARSER_CACHE_VERSION, add_sample_medians, missing_medians, 
 from .report_writer import (write_dependency_reports, write_kpi_csv, write_special_report,
                             write_kpi_summary_report, write_corner_spec_reports)
 from .reuse import read_metadata, resolved_result_dir
-from .runner import cleanup_existing_completed_runs, run_all
+from .runner import cleanup_existing_completed_runs, run_all, summarize_rerun
 from .precheck import run_precheck
 from .review_reports import write_review_reports
 from .utils import read_json, write_csv, write_json
@@ -97,6 +97,13 @@ def run(cfg: dict[str, Any], force: bool = False, scope: str | None = None) -> l
     scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
     jobs = build(cfg, scope=scope)
     return run_all(cfg, jobs, runs_root(cfg), force=force)
+
+
+def rerun_summary(cfg: dict[str, Any], scope: str | None = None) -> dict[str, int]:
+    """Counts of done/running/missing jobs for a scope. Read-only."""
+    scope = normalize_job_scope(scope or cfg.get("_job_scope", "all"))
+    return summarize_rerun(cfg, generate_jobs(cfg, scope=scope), runs_root(cfg),
+                           resource_root(cfg) / "templates")
 
 
 def collect(cfg: dict[str, Any], scope: str | None = None) -> list[KPIRecord]:
