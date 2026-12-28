@@ -1,3 +1,11 @@
+# SRAM Comparison v1.2.16 — SKEW placeholder spelling
+
+- **Typo fixed:** the offset placeholders `OFFSET_VTSGSKW_*` and `OFFSET_VTSLSKW_*` are now `OFFSET_VTSGSKEW_*` and `OFFSET_VTSLSKEW_*`, in both `deck_builder.py` and `templates/include.param.tpl`. Update both files together: a mismatch stops the deck build with `Unresolved placeholders`.
+- Earlier results are not affected. Both files used the same misspelled name, so the offsets were filled in correctly and the name never reached a generated deck.
+- Jobs, decks, run IDs and fingerprints are unchanged: no new simulation.
+
+---
+
 # SRAM Comparison v1.2.15 — rerun submits only killed or missing jobs
 
 - **Killed jobs are resubmitted:** before each run, jobs still recorded as SUBMITTED are checked in LSF by job ID. Finished ones are recorded as completed, killed ones (EXIT) and ones without a valid result are submitted again, alive ones are waited for. Before, one EXIT job made every rerun stop with the same error and submit nothing, and jobs whose LSF history was purged could not be recovered without `--force`.

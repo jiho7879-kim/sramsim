@@ -86,7 +86,7 @@ def _placeholder_values(cfg: dict[str, Any], job: Job) -> dict[str, Any]:
         "VTSLSKEW_PU": d["VTSLSKEW"], "VTSLSKEW_PG": d["VTSLSKEW"], "VTSLSKEW_PD": d["VTSLSKEW"],
         "MOMSKEW_PU": d["MOMSKEW"], "MOMSKEW_PG": d["MOMSKEW"], "MOMSKEW_PD": d["MOMSKEW"],
     }
-    for stem in ("VTMSKEW", "VTSGSKW", "VTSLSKW", "MOMSKEW"):
+    for stem in ("VTMSKEW", "VTSGSKEW", "VTSLSKEW", "MOMSKEW"):
         for dev in ("PU", "PG", "PD"):
             values[f"OFFSET_{stem}_{dev}"] = 0
     return values
