@@ -151,7 +151,8 @@ def save_yaml_profile(filename: str, workspace: str, resources: str,
             temporary.unlink(missing_ok=True)
 
 
-def preflight_command(profile_path: str, workspace: str, resources: str, command: str) -> dict[str, Any]:
+def preflight_command(profile_path: str, workspace: str, resources: str, command: str,
+                      scope: str = "all") -> dict[str, Any]:
     """Validate YAML and optional run readiness outside the Qt event loop.
 
     Reading a PDK library from a network filesystem can be slow.  This worker
@@ -161,7 +162,17 @@ def preflight_command(profile_path: str, workspace: str, resources: str, command
 
     cfg = load_config(profile_path, workspace_root=workspace, resource_root=resources)
     issues = unconfigured_fields(cfg) if command in ("run", "all", "resume", "run-ids") else []
-    return {"issues": issues, "profile_id": cfg["_profile_id"]}
+    result: dict[str, Any] = {"issues": issues, "profile_id": cfg["_profile_id"]}
+    if command in ("run", "all", "resume") and not issues:
+        # Counts for the "submit only missing / rerun all" question.
+        from sram_comparison.pipeline import rerun_summary
+        from sram_comparison.runner import rerun_overview
+        try:
+            result["rerun"] = rerun_summary(cfg, scope)
+            result["rerun_text"] = rerun_overview(result["rerun"])
+        except RuntimeError as exc:
+            result["rerun_error"] = str(exc)
+    return result
 
 
 def update_model_mapping(raw: dict[str, Any], edits: dict[str, dict[str, str]]) -> dict[str, Any]:

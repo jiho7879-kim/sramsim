@@ -94,7 +94,7 @@ class ReuseSavingsTests(unittest.TestCase):
     def _fake_simulator(self):
         script = self.work / "fake_primesim.sh"
         count = self.work / "calls.txt"
-        script.write_text(f"#!/bin/sh\necho call >> '{count}'\necho 'x 1' > out.mt0\n", encoding="utf-8")
+        script.write_text(f"#!/bin/sh\necho call >> '{count}'\nprintf 'isb temper\\n1e-12 25\\n' > out.md0\n", encoding="utf-8")
         script.chmod(script.stat().st_mode | stat.S_IEXEC)
         self.cfg["simulator"]["executable"] = str(script)
         self.cfg["simulator"]["version"] = "T-2026"

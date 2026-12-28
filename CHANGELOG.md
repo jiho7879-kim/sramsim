@@ -1,3 +1,16 @@
+# SRAM Comparison v1.2.15 — rerun submits only killed or missing jobs
+
+- **Killed jobs are resubmitted:** before each run, jobs still recorded as SUBMITTED are checked in LSF by job ID. Finished ones are recorded as completed, killed ones (EXIT) and ones without a valid result are submitted again, alive ones are waited for. Before, one EXIT job made every rerun stop with the same error and submit nothing, and jobs whose LSF history was purged could not be recovered without `--force`.
+- **Question before running:** when the scope already has results or running jobs, the CLI menu (full flows, Resume) and the GUI (Run + report, Resume) show the counts and ask: submit only the missing jobs (default), rerun all, or cancel. Commands with arguments never ask and submit only the missing jobs.
+- **Results are judged by content:** MC needs the avg/std summary rows or all `mc_events` samples; fixed needs one data row. Empty or truncated tables no longer count as completed or as a reuse source (new state `FINISHED_INCOMPLETE`). Files left by an earlier run are not credited to a new job.
+- **A killed job no longer stops the wait:** the other jobs finish and are recorded, then the failed jobs are listed (new state `KILLED`), the exit code is 1 and reports are not updated. Jobs that end without any measure file are listed as a warning and reports continue, as before.
+- **`--force` does not resubmit jobs that are still running** for the same input.
+- If `bjobs` cannot tell the state of an earlier job (LSF down), nothing is submitted.
+- GUI status filter: added KILLED, EXIT and FINISHED_INCOMPLETE.
+- Jobs, decks, run IDs and fingerprints are unchanged.
+
+---
+
 # SRAM Comparison v1.2.14 — Iread KPIs use the `snmr_iread` measure
 
 - **Iread source measure:** every Iread KPI (Global/Local/Grand sigma, first-sample Fixed, Grand median, Iread summary, and the derived Iread_Center, −3σ/−6σ, Worst and CV/I values) is now computed from `snmr_iread`. Before, all of them used `snmr_iread_mot` = min(`snmr_iread1`, `snmr_iread2`). In the bundled deck `snmr_iread` equals `snmr_iread1`.

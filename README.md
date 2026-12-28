@@ -26,7 +26,7 @@ The `simulator.seed` field is intentionally **not in Simple settings**. The engi
 ## Main GUI sections
 
 - **Configuration**: node-specific YAML, custom model keys, operating points, TR ΔL; Advanced YAML for uncommon inputs.
-- **Jobs & Execution**: full status counts; search/filters; optional live LSF state via one background `bjobs` query; double-click a row for details; `Run selected` submits only the selected Job. `Force rerun` is explicit. Killing the local CLI is NOT the same as cancelling existing LSF jobs.
+- **Jobs & Execution**: full status counts; search/filters; optional live LSF state via one background `bjobs` query; double-click a row for details; `Run selected` submits only the selected Job. `Force rerun` is explicit. Killing the local CLI is NOT the same as cancelling existing LSF jobs. When the scope already has results or running jobs, **Run + report** / **Resume** first ask whether to submit only the missing jobs (default) or rerun all.
 - **Reports**: CSV preview (bounded rows).
 - **Plot Explorer**: choose output scope (ALL, Device, Margin, Special, Corner Spec), X axis, Cell, KPI, exact curve condition, and Absolute/B-A/B/A. Graph points originate from actual `kpi_results.csv`, and may be absent until report generation. PNG export uses the visible plot.
 - **History / DB**: optional, manually import the current Jobs-scope `kpi_results.csv` into SQLite; browse immutable snapshots; historical comparisons are in raw SI units. **Only matching model keys and conditions** are compared.
@@ -34,6 +34,15 @@ The `simulator.seed` field is intentionally **not in Simple settings**. The engi
 - **PDK Registry**: read Node / Platform / Version from `.lib` header. Read-only; no full file hashing.
 
 Jobs status scanning, YAML validation, live LSF query, KPI CSV scanning, SQLite import, and PDK inspection run off the Qt UI thread. The GUI retains a bounded Job table and bounded console log.
+
+## Running again after killed jobs (v1.2.15)
+
+Run the same mode again (or `resume`). Only jobs without a valid result are submitted:
+
+- The interactive menu and the GUI show `전체 / 결과 있음 / 실행 중 / 결과 없음` and ask: submit only the missing jobs (default), rerun all (`--force`), or cancel. Commands with arguments never ask; they submit only the missing jobs unless `--force` is given.
+- A result is valid by content, not by file name: MC needs the avg/std summary rows or all `mc_events` samples, fixed needs one data row.
+- Jobs still alive in LSF are never submitted twice, also with `--force`; the run waits for them.
+- One killed job does not stop the others. They are recorded as completed, then the killed jobs are listed and the command exits with code 1 without updating reports. Use `parse-report` for a report from the existing results.
 
 ## CLI selective simulation
 

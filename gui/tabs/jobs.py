@@ -81,7 +81,7 @@ class JobsTabMixin:
         filter_row.addWidget(QLabel("Filter status"))
         self.job_state_filter = QComboBox()
         for state in ("ALL", "NOT RUN", "SUBMITTED", "PEND", "RUN", "COMPLETED",
-                      "FINISHED_NO_MEASURE", "SUBMIT_ERROR", "SUBMIT_UNKNOWN", "STATUS ERROR"):
+                      "KILLED", "EXIT", "FINISHED_INCOMPLETE", "FINISHED_NO_MEASURE", "SUBMIT_ERROR", "SUBMIT_UNKNOWN", "STATUS ERROR"):
             self.job_state_filter.addItem(state)
         self.job_state_filter.currentIndexChanged.connect(self._filter_timer.start)
         filter_row.addWidget(self.job_state_filter)
@@ -213,7 +213,7 @@ class JobsTabMixin:
             button.setEnabled(False)
         self.statusBar().showMessage(f"Validating {command} in background…")
         self._launch_task = self._start_background(
-            preflight_command, self._preflight_done, self._preflight_failed, *request[:4])
+            preflight_command, self._preflight_done, self._preflight_failed, *request[:5])
 
     @Slot(object)
     def _preflight_done(self, packet: tuple[tuple[str, ...], dict[str, Any]]) -> None:
@@ -222,7 +222,7 @@ class JobsTabMixin:
         self._launch_task = None
         self._launch_request = None
         # Drop stale requests if profile/workspace changed while scanning PDK.
-        if (request is None or packet[0] != request[:4] or
+        if (request is None or packet[0] != request[:5] or
                 str(self.profile_path) != request[0] or
                 str(self._workspace_path()) != request[1]):
             for button in self.action_buttons:
@@ -237,10 +237,10 @@ class JobsTabMixin:
             QMessageBox.warning(self, "Unconfigured Node", "PrimeSim submission blocked.\n\n" + "\n".join(issues[:35]))
             return
         if command in ("run", "all", "resume", "run-ids"):
-            answer = QMessageBox.question(self, "Confirm PrimeSim execution",
-                f"Execute '{command}' in {scope}?\n\n"
-                "LSF/PrimeSim jobs may continue running after the GUI is closed.")
-            if answer != QMessageBox.StandardButton.Yes:
+            choice = self._confirm_execution(command, scope, force, packet[1])
+            if choice is not None:
+                force = choice
+            else:
                 for button in self.action_buttons:
                     button.setEnabled(True)
                 self.statusBar().showMessage("Command cancelled")
@@ -276,6 +276,33 @@ class JobsTabMixin:
             self.statusBar().showMessage("Cannot start command")
             self._log(f"Cannot start: {exc}")
             QMessageBox.critical(self, "Execution error", str(exc))
+
+    def _confirm_execution(self, command: str, scope: str, force: bool,
+                           info: dict[str, Any]) -> bool | None:
+        """Ask before running. Returns the force flag, or None when cancelled."""
+        note = "LSF/PrimeSim jobs may continue running after the GUI is closed."
+        summary = info.get("rerun") or {}
+        if not summary.get("done") and not summary.get("running"):
+            warning = f"\n\n이전 실행 상태를 확인하지 못했습니다: {info['rerun_error']}" if info.get("rerun_error") else ""
+            answer = QMessageBox.question(self, "Confirm PrimeSim execution",
+                f"Execute '{command}' in {scope}?\n\n{note}{warning}")
+            return force if answer == QMessageBox.StandardButton.Yes else None
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Confirm PrimeSim execution")
+        box.setText(f"'{command}' / {scope}\n\n{info['rerun_text']}")
+        running = "실행 중인 job은 다시 제출하지 않고 끝날 때까지 기다립니다.\n" if summary["running"] else ""
+        box.setInformativeText(running + note)
+        missing = box.addButton(f"없는 것만 제출 ({summary['submit']}개)", QMessageBox.ButtonRole.AcceptRole)
+        everything = box.addButton("전부 다시 실행", QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton("취소", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(everything if force else missing)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is missing:
+            return False
+        return True if clicked is everything else None
 
     @Slot(str)
     def _preflight_failed(self, error: str) -> None:

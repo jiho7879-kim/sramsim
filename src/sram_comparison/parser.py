@@ -327,6 +327,52 @@ def parse_run(
     )
 
 
+# In-process memo: one run is checked several times per invocation (build, reuse
+# index, submit). Keyed by the files' size/mtime, so any rewrite re-checks.
+_COMPLETE_MEMO: dict[tuple, bool] = {}
+_SUMMARY_TAIL_BYTES = 256 * 1024
+
+
+def measurements_complete(run_dir: Path, *, deck: str = "", mc_enabled: bool = False,
+                          mc_events: int = 0) -> bool:
+    """True when the measure tables hold a whole simulation, judged by content.
+
+    MC: avg and std summary rows (PrimeSim writes them after the last sample),
+    or at least ``mc_events`` sample rows when there is no summary.
+    Fixed: at least one data row. Empty and truncated tables are not complete.
+    """
+    files: list[Path] = []
+    # Same family order as _measurement_candidates.
+    families = (_TRAN_GLOBS, _DC_GLOBS) if deck.lower() == "bwrm" else (_DC_GLOBS, _TRAN_GLOBS)
+    for family in (*families, _FALLBACK_GLOBS):
+        files = _glob_files(run_dir, family)
+        if files:
+            break
+    if not files:
+        return False
+    try:
+        stats = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in files]
+    except OSError:
+        return False
+    key = (tuple(stats), bool(mc_enabled), int(mc_events or 0))
+    if key not in _COMPLETE_MEMO:
+        _COMPLETE_MEMO[key] = _tables_complete(files, bool(mc_enabled), int(mc_events or 0))
+    return _COMPLETE_MEMO[key]
+
+
+def _tables_complete(files: list[Path], mc_enabled: bool, mc_events: int) -> bool:
+    if not mc_enabled:
+        return any(_parse_first_data_row(p) for p in files)
+    for path in files:
+        summary = _parse_summary_rows(path, tail_bytes=_SUMMARY_TAIL_BYTES)
+        if any("avg" in v and "std" in v for v in summary.values()):
+            return True
+    try:
+        return sum(len(_parse_table_file(p)) for p in files) >= max(1, mc_events)
+    except OSError:
+        return False
+
+
 def write_run_raw(parsed: ParsedRun, run_dir: Path) -> Path:
     """Write full per-sample arrays only when they were actually parsed."""
     out = run_dir / "raw_measures.csv.gz"

@@ -38,6 +38,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .parser import measurements_complete
 from .utils import write_json
 
 
@@ -95,13 +96,21 @@ def has_measure_outputs(run_dir: Path) -> bool:
 
 
 def has_results(run_dir: Path) -> bool:
-    """True when measure outputs are visible for this run.
+    """True when this run has complete measure outputs, judged by content.
+
+    An empty or truncated table (killed simulation) does not count.
 
     Reused runs hold no measure files of their own; their results live in the
     source directory recorded in the metadata reuse block, so resolution goes
     through resolved_result_dir().
     """
-    return has_measure_outputs(resolved_result_dir(run_dir))
+    metadata = read_metadata(run_dir) or {}
+    return measurements_complete(
+        resolved_result_dir(run_dir),
+        deck=str(metadata.get("deck") or ""),
+        mc_enabled=bool(metadata.get("mc_enabled")),
+        mc_events=int(metadata.get("mc_events") or 0),
+    )
 
 
 def read_metadata(run_dir: Path) -> dict[str, Any] | None:

@@ -12,7 +12,8 @@ import yaml
 from .config import load_config, unconfigured_fields
 from .job_generator import (JOB_SCOPES, all_job_scopes, generate_jobs, normalize_job_scope,
                             split_job_scope, with_grand_median)
-from .pipeline import build, collect, diagnose_parse, plan, precheck, report, results_root, run
+from .pipeline import build, collect, diagnose_parse, plan, precheck, report, rerun_summary, results_root, run
+from .runner import JobsFailedError, rerun_overview
 
 
 _MARKER = ".sram_compare_selected"
@@ -264,6 +265,32 @@ def _confirm(prompt: str, *, input_fn: Callable[[str], str] = input, default_yes
         print("Please enter y or n.")
 
 
+def _choose_rerun(cfg: dict, scope: str, *, prompt: str,
+                  input_fn: Callable[[str], str] = input) -> bool | None:
+    """Ask how to run this scope. Returns the force flag, or None to cancel.
+
+    Without earlier results or running jobs this is the plain yes/no question.
+    """
+    s = rerun_summary(cfg, scope)
+    if not s["done"] and not s["running"]:
+        return False if _confirm(prompt, input_fn=input_fn) else None
+    print("\n" + rerun_overview(s))
+    print(f"  1. 결과 있는 것은 skip하고 없는 것만 제출 ({s['submit']}개) [default]")
+    print("  2. 전부 다시 실행")
+    print("  3. 취소")
+    if s["running"]:
+        print("  (실행 중인 job은 다시 제출하지 않고 끝날 때까지 기다립니다)")
+    while True:
+        raw = input_fn("Select [1-3] (Enter=1): ").strip()
+        if raw in {"", "1"}:
+            return False
+        if raw == "2":
+            return True
+        if raw == "3":
+            return None
+        print("Invalid selection.")
+
+
 def _print_job_summary(cfg: dict, scope: str) -> int:
     scope = normalize_job_scope(scope)
     jobs = generate_jobs(cfg, scope=scope)
@@ -324,6 +351,17 @@ def _execute(cfg: dict, command: str, *, scope: str = "all", force: bool = False
         print(f"{verb} flow ({scope}) with {len(recs)} KPI records under: {results_root(cfg, scope)}")
 
 
+def _run_from_menu(cfg: dict, command: str, scope: str, prompt: str,
+                   input_fn: Callable[[str], str]) -> None:
+    try:
+        force = _choose_rerun(cfg, scope, prompt=prompt, input_fn=input_fn)
+        if force is not None:
+            _execute(cfg, command, scope=scope, force=force)
+    except RuntimeError as exc:
+        # Killed jobs, LSF not reachable, ...: show it and return to the menu.
+        print(f"\n[error] {exc}")
+
+
 def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
     config_path, _ = resolve_config(explicit=None, profile=None, auto_init=True)
 
@@ -369,8 +407,7 @@ def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
                 continue
             if not _check_runnable(cfg):
                 continue
-            if _confirm("Submit/run this scope and then parse/report?", input_fn=input_fn):
-                _execute(cfg, "all", scope=scope, force=False)
+            _run_from_menu(cfg, "all", scope, "Submit/run this scope and then parse/report?", input_fn)
             continue
         if choice == "7":
             scope = _choose_scope(input_fn=input_fn, default="all")
@@ -380,8 +417,8 @@ def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
         if choice == "8":
             scope = _choose_scope(input_fn=input_fn, default="all")
             count = _print_job_summary(cfg, scope)
-            if count and _check_runnable(cfg) and _confirm("Resume this scope?", input_fn=input_fn):
-                _execute(cfg, "resume", scope=scope, force=False)
+            if count and _check_runnable(cfg):
+                _run_from_menu(cfg, "resume", scope, "Resume this scope?", input_fn)
             continue
         if choice == "9":
             scope = _choose_scope(input_fn=input_fn, default="all")
@@ -400,6 +437,14 @@ def _interactive_main(*, input_fn: Callable[[str], str] = input) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    try:
+        _main(argv)
+    except JobsFailedError as exc:
+        print(f"\n[error] {exc}", flush=True)
+        raise SystemExit(1) from None
+
+
+def _main(argv: list[str] | None = None) -> None:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
 
     # Human use: running the .py with no arguments in a terminal opens the menu.
@@ -432,7 +477,7 @@ def main(argv: list[str] | None = None) -> None:
                         "<scope>_grand_median = same scope, non-TT fixed jobs as Grand MC median (TT stays fixed)")
     p.add_argument("--grand-median", action="store_true",
                    help="run the selected --scope in grand median mode (same as --scope <scope>_grand_median)")
-    p.add_argument("--force", action="store_true", help="overwrite init profile or rerun successful PrimeSim jobs")
+    p.add_argument("--force", action="store_true", help="overwrite init profile or rerun successful PrimeSim jobs (jobs still running in LSF are not resubmitted)")
     p.add_argument("--run-id", action="append", default=[], help="exact generated run ID for run-ids; repeatable")
     p.add_argument("--run-id-file", default=None, help="newline-separated generated run IDs")
     p.add_argument("--report-after", action="store_true", help="parse and report after selected jobs finish")
